@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0 - 2026-11-29
+
+### Changed
+
+- `unused-symbol` no longer reports the methods and fields of a class that is
+  itself reported as unused (in the same file); only the class is reported,
+  since removing it removes its members. A class that is exempt (Gosu `@Export`,
+  or `@SuppressWarnings("unused"|"all")` in Java/Gosu) likewise exempts all of
+  its members.
+
 ## 1.6.0 - 2026-11-29
 
 ### Changed

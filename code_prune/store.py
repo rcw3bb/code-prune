@@ -94,6 +94,28 @@ _DELETE_FINDINGS = "DELETE FROM findings WHERE session_id = ?"
 _DELETE_DEFINITIONS = "DELETE FROM definitions WHERE session_id = ?"
 _DELETE_IDENTIFIERS = "DELETE FROM identifiers WHERE session_id = ?"
 
+#: ``(file_path, line, col, name, kind, enclosing_class)`` row of ``definitions``.
+_DefinitionRow = tuple[str, int, int, str, str, str | None]
+
+
+def _without_unused_class_members(
+    rows: list[_DefinitionRow],
+) -> list[_DefinitionRow]:
+    """Drop methods/fields whose enclosing class (in the same file) is in *rows*.
+
+    *rows* holds only unused definitions, so a class present there is unused and
+    its members need no separate report.
+
+    Author: Ron Webb
+    Since: 1.7.0
+    """
+    unused_classes = {
+        (file_path, name) for file_path, _, _, name, kind, _ in rows if kind == "class"
+    }
+    return [
+        row for row in rows if row[5] is None or (row[0], row[5]) not in unused_classes
+    ]
+
 
 class SessionStore:
     """SQLite-backed session store for dead-code scan results.
@@ -241,6 +263,8 @@ class SessionStore:
         it finds textually referenced in the search paths are suppressed too;
         *on_progress* (forwarded to the searcher) lets a caller drive a
         progress indicator over that, potentially long-running, search.
+        Methods and fields of a class that is itself reported unused are
+        dropped, since removing the class removes them.
 
         Author: Ron Webb
         Since: 1.0.0
@@ -260,9 +284,12 @@ class SessionStore:
             ]
             referenced = searcher.find_referenced(candidates, on_progress)
         results: list[dict[str, object]] = []
-        for file_path, line, col, name, kind, enclosing_class in rows:
-            if (name, kind, file_path, enclosing_class) in referenced:
-                continue
+        unreferenced = [
+            row for row in rows if (row[3], row[4], row[0], row[5]) not in referenced
+        ]
+        for file_path, line, col, name, kind, _ in _without_unused_class_members(
+            unreferenced
+        ):
             results.append(
                 {
                     "category": CATEGORY_UNUSED_SYMBOL,

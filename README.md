@@ -1,6 +1,6 @@
 # code-prune
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rcw3bb/code-prune/blob/main/LICENSE) [![Version](https://img.shields.io/badge/Version-1.6.0-green.svg)](https://github.com/rcw3bb/code-prune/blob/main/CHANGELOG.md) [![Python](https://img.shields.io/badge/Python-3.14%2B-blue)](https://www.python.org/) [![PyPI](https://img.shields.io/badge/PyPI-code--prune-orange)](https://pypi.org/project/code-prune/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rcw3bb/code-prune/blob/main/LICENSE) [![Version](https://img.shields.io/badge/Version-1.7.0-green.svg)](https://github.com/rcw3bb/code-prune/blob/main/CHANGELOG.md) [![Python](https://img.shields.io/badge/Python-3.14%2B-blue)](https://www.python.org/) [![PyPI](https://img.shields.io/badge/PyPI-code--prune-orange)](https://pypi.org/project/code-prune/)
 
 
 A CLI tool that scans a codebase for unreachable, unused, and obsolete code,
@@ -21,7 +21,8 @@ TypeScript, Java, and Gosu**:
   definitions that are never referenced anywhere in the scanned project. Fields
   cover class-level fields in every language, Python `self.x` attributes,
   JavaScript `#private` fields, TypeScript interface properties and constructor
-  parameter properties, and Java enum constants.
+  parameter properties, and Java enum constants. When a class is itself unused
+  only the class is reported, not its methods and fields.
 - **Obsolete markers** — `@deprecated`/`@Deprecated`-style decorators and
   annotations, plus comments mentioning `deprecated`.
 - **TODO markers** — `TODO`/`FIXME`/`XXX` comment tags (not necessarily
@@ -117,7 +118,7 @@ Gosu `override` / `@Override`, TypeScript `override`, and Python `@override` /
 `@typing.override`. In Java and Gosu, declarations annotated with
 `@SuppressWarnings("unused")` or `@SuppressWarnings("all")` (including a class
 annotated that way, which covers all of its members) are skipped as well, as are
-Gosu declarations annotated with `@Export`.
+Gosu declarations annotated with `@Export` (on a class, this covers its members).
 
 ## Development
 
