@@ -37,6 +37,7 @@ from .language_tables import (
     USAGE_NODE_TYPES,
 )
 from .parser import parse
+from .suppression import is_exempt_symbol
 
 _logger = logging.getLogger(__name__)
 
@@ -546,16 +547,17 @@ class _BindingCollector:
         if name_node is not None:
             decoded_name = _decode(self._source, name_node)
             class_name = decoded_name if is_class else None
-            self.bindings.definitions.append(
-                Definition(
-                    name=decoded_name,
-                    kind=SYMBOL_KIND_CLASS if is_class else SYMBOL_KIND_FUNCTION,
-                    file_path=self._file_path,
-                    line=name_node.start_point[0] + 1,
-                    column=name_node.start_point[1],
-                    enclosing_class=None if is_class else scope.enclosing_class,
+            if not is_exempt_symbol(node, self._source, self._language):
+                self.bindings.definitions.append(
+                    Definition(
+                        name=decoded_name,
+                        kind=SYMBOL_KIND_CLASS if is_class else SYMBOL_KIND_FUNCTION,
+                        file_path=self._file_path,
+                        line=name_node.start_point[0] + 1,
+                        column=name_node.start_point[1],
+                        enclosing_class=None if is_class else scope.enclosing_class,
+                    )
                 )
-            )
             self.bindings.excluded_positions.add(name_node.start_byte)
         return _Scope(
             inside_function=scope.inside_function or not is_class,
@@ -573,7 +575,9 @@ class _BindingCollector:
         if scope.enclosing_class is not None:
             if node.type in FIELD_NODE_TYPES.get(language, frozenset()):
                 self._add_fields(
-                    _field_name_nodes(node, language), scope.enclosing_class
+                    _field_name_nodes(node, language),
+                    scope.enclosing_class,
+                    exempt=is_exempt_symbol(node, self._source, language),
                 )
             elif language == "TypeScript" and node.type in FUNCTION_NODE_TYPES.get(
                 language, frozenset()
@@ -591,11 +595,14 @@ class _BindingCollector:
             if name_node is not None:
                 self._add_fields([name_node], scope.owner_class)
 
-    def _add_fields(self, name_nodes: list[Node], class_name: str) -> None:
+    def _add_fields(
+        self, name_nodes: list[Node], class_name: str, exempt: bool = False
+    ) -> None:
         """Record each of *name_nodes* as a field of *class_name*.
 
         Every declaration position is excluded from usages; only the first
-        declaration of a field yields a :class:`Definition`.
+        declaration of a field yields a :class:`Definition`, and *exempt*
+        declarations (overrides, ``@SuppressWarnings``) yield none.
 
         Author: Ron Webb
         Since: 1.3.0
@@ -603,7 +610,7 @@ class _BindingCollector:
         for name_node in name_nodes:
             self.bindings.excluded_positions.add(name_node.start_byte)
             decoded_name = _decode(self._source, name_node)
-            if (class_name, decoded_name) in self._seen_fields:
+            if exempt or (class_name, decoded_name) in self._seen_fields:
                 continue
             self._seen_fields.add((class_name, decoded_name))
             self.bindings.definitions.append(

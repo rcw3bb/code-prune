@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 - 2026-11-29
+
+### Changed
+
+- `unused-symbol` no longer reports overriding members: Java `@Override`, Gosu
+  `override` / `@Override`, TypeScript `override`, and Python `@override` /
+  `@typing.override` (including stacked decorators such as `@property`).
+- `unused-symbol` no longer reports Java and Gosu declarations annotated with
+  `@SuppressWarnings("unused")` or `@SuppressWarnings("all")` (string, array,
+  or `value =` forms). An annotated class exempts all of its members.
+
 ## 1.4.0 - 2026-11-22
 
 ### Changed

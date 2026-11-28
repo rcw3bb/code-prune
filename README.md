@@ -1,6 +1,6 @@
 # code-prune
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rcw3bb/code-prune/blob/main/LICENSE) [![Version](https://img.shields.io/badge/Version-1.4.0-green.svg)](https://github.com/rcw3bb/code-prune/blob/main/CHANGELOG.md) [![Python](https://img.shields.io/badge/Python-3.14%2B-blue)](https://www.python.org/) [![PyPI](https://img.shields.io/badge/PyPI-code--prune-orange)](https://pypi.org/project/code-prune/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rcw3bb/code-prune/blob/main/LICENSE) [![Version](https://img.shields.io/badge/Version-1.5.0-green.svg)](https://github.com/rcw3bb/code-prune/blob/main/CHANGELOG.md) [![Python](https://img.shields.io/badge/Python-3.14%2B-blue)](https://www.python.org/) [![PyPI](https://img.shields.io/badge/PyPI-code--prune-orange)](https://pypi.org/project/code-prune/)
 
 
 A CLI tool that scans a codebase for unreachable, unused, and obsolete code,
@@ -111,6 +111,12 @@ It always uses that fixed name and is not affected by `config.ini`.
 names to suppress from "unused function/class/method/field" findings — useful for
 dunder methods, `main`, test hooks (`test_*`, `setUp`), `serialVersionUID`, and similar
 intentionally-unreferenced symbols.
+
+Overriding members are also never reported as unused symbols: Java `@Override`,
+Gosu `override` / `@Override`, TypeScript `override`, and Python `@override` /
+`@typing.override`. In Java and Gosu, declarations annotated with
+`@SuppressWarnings("unused")` or `@SuppressWarnings("all")` (including a class
+annotated that way, which covers all of its members) are skipped as well.
 
 ## Development
 
