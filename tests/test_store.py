@@ -165,6 +165,92 @@ def test_compute_unused_symbols_cross_file_resolution(tmp_path: Path) -> None:
         store.close()
 
 
+def _make_member(
+    name: str, enclosing: str, file: str = "code.py", kind: str = "function"
+) -> Definition:
+    """Return a member Definition of class *enclosing* for testing."""
+    return Definition(
+        name=name,
+        kind=kind,
+        file_path=Path(file),
+        line=2,
+        column=0,
+        enclosing_class=enclosing,
+    )
+
+
+def test_unused_class_members_are_not_reported(tmp_path: Path) -> None:
+    """Methods and fields of an unused class are dropped; the class is reported."""
+    store = SessionStore(tmp_path / "test.db")
+    try:
+        store.insert_definitions(
+            "s",
+            [
+                _make_definition("Dead", kind="class"),
+                _make_member("run", "Dead"),
+                _make_member("size", "Dead", kind="field"),
+            ],
+        )
+        results = store.compute_unused_symbols("s", [])
+        assert [r["name"] for r in results] == ["Dead"]
+    finally:
+        store.close()
+
+
+def test_used_class_members_are_still_reported(tmp_path: Path) -> None:
+    """Members of a referenced class are still checked individually."""
+    store = SessionStore(tmp_path / "test.db")
+    try:
+        store.insert_definitions(
+            "s",
+            [_make_definition("Live", kind="class"), _make_member("run", "Live")],
+        )
+        store.insert_identifiers("s", ["Live"])
+        results = store.compute_unused_symbols("s", [])
+        assert [r["name"] for r in results] == ["run"]
+    finally:
+        store.close()
+
+
+def test_class_found_by_searcher_keeps_members_reported(tmp_path: Path) -> None:
+    """A class suppressed by the search path is not unused, so members remain."""
+    store = SessionStore(tmp_path / "test.db")
+
+    class _ClassOnlySearcher:
+        """Stub searcher that finds only class candidates."""
+
+        def find_referenced(self, candidates, on_progress=None):
+            """Report every class candidate as referenced."""
+            return {c for c in candidates if c[1] == "class"}
+
+    try:
+        store.insert_definitions(
+            "s",
+            [_make_definition("Live", kind="class"), _make_member("run", "Live")],
+        )
+        results = store.compute_unused_symbols("s", [], _ClassOnlySearcher())
+        assert [r["name"] for r in results] == ["run"]
+    finally:
+        store.close()
+
+
+def test_unused_class_in_other_file_does_not_hide_members(tmp_path: Path) -> None:
+    """Only a class in the same file as the member suppresses it."""
+    store = SessionStore(tmp_path / "test.db")
+    try:
+        store.insert_definitions(
+            "s",
+            [
+                Definition("Dup", "class", Path("a.py"), 1, 0),
+                _make_member("run", "Dup", file="b.py"),
+            ],
+        )
+        results = store.compute_unused_symbols("s", [])
+        assert {r["name"] for r in results} == {"Dup", "run"}
+    finally:
+        store.close()
+
+
 def test_delete_session_clears_definitions_and_identifiers(tmp_path: Path) -> None:
     """delete_session must also clear the definitions/identifiers tables."""
     store = SessionStore(tmp_path / "test.db")

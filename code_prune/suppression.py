@@ -3,7 +3,8 @@
 A declaration is exempt when it overrides an inherited member (it is invoked
 through its base type, so it never has a textual usage) or, for Java and Gosu,
 when it (or an enclosing class) carries ``@SuppressWarnings`` with ``"unused"``
-or ``"all"``, or when a Gosu declaration is annotated ``@Export``.
+or ``"all"``, or when a Gosu declaration is annotated ``@Export``. Both
+annotations on a class also exempt every member of that class.
 
 Author: Ron Webb
 Since: 1.5.0
@@ -182,8 +183,8 @@ def _is_override(node: Node, source_bytes: bytes, language: str) -> bool:
     )
 
 
-def _is_exported(node: Node, source_bytes: bytes, language: str) -> bool:
-    """Return whether *node* carries an ``@Export``-style annotation.
+def _is_exported_here(node: Node, source_bytes: bytes, language: str) -> bool:
+    """Return whether *node* itself carries an ``@Export``-style annotation.
 
     Author: Ron Webb
     Since: 1.6.0
@@ -193,6 +194,22 @@ def _is_exported(node: Node, source_bytes: bytes, language: str) -> bool:
         _annotation_name(annotation, source_bytes) in export_names
         for annotation in _annotations(node, language)
     )
+
+
+def _is_exported(node: Node, source_bytes: bytes, language: str) -> bool:
+    """Return whether *node* or any enclosing declaration is ``@Export``-ed.
+
+    Author: Ron Webb
+    Since: 1.7.0
+    """
+    if language not in EXPORT_ANNOTATION_NAMES:
+        return False
+    current: Node | None = node
+    while current is not None:
+        if _is_exported_here(current, source_bytes, language):
+            return True
+        current = current.parent
+    return False
 
 
 def is_exempt_symbol(node: Node, source_bytes: bytes, language: str) -> bool:

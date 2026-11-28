@@ -137,6 +137,15 @@ def test_gosu_export_annotation_exempts_declaration() -> None:
     assert _defined(src, "A.gs", "Gosu") == {"A", "g"}
 
 
+def test_gosu_class_level_export_exempts_members() -> None:
+    """An ``@Export`` class exempts the class and all of its members."""
+    src = (
+        b"@Export\nclass E {\n  function f() {}\n  var x : int\n}\n"
+        b"class B {\n  function g() {}\n}\n"
+    )
+    assert _defined(src, "E.gs", "Gosu") == {"B", "g"}
+
+
 def test_export_annotation_ignored_outside_gosu() -> None:
     """``@Export`` is only meaningful in Gosu."""
     src = b"class A { @Export void f() {} }"

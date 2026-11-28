@@ -608,7 +608,7 @@ def test_main_reports_unused_field_and_search_path_suppresses_it(
     project.mkdir()
     (project / "a.py").write_text(
         "class Job:\n    retries = 3\n    def __init__(self):\n        self.timeout = 1\n"
-        "    def run(self):\n        return self.retries\n",
+        "    def run(self):\n        return self.retries\n\n\nDEFAULT = Job\n",
         encoding="utf-8",
     )
     search = tmp_path / "search"
@@ -619,14 +619,14 @@ def test_main_reports_unused_field_and_search_path_suppresses_it(
 
     result = CliRunner().invoke(cli.main, [str(project), "--output-dir", str(out_dir)])
     assert result.exit_code == 0
-    assert _unused_symbol_names(out_dir) == {"Job", "timeout", "run"}
+    assert _unused_symbol_names(out_dir) == {"timeout", "run"}
     data = json.loads((out_dir / "code-prune-output.json").read_text(encoding="utf-8"))
     messages = {f["name"]: f["message"] for f in data["findings"]}
     assert messages["timeout"] == "Field 'timeout' is never referenced."
 
     result = CliRunner().invoke(cli.main, args)
     assert result.exit_code == 0
-    assert _unused_symbol_names(out_dir) == {"Job", "timeout", "run"}
+    assert _unused_symbol_names(out_dir) == {"timeout", "run"}
 
     (search / "both.txt").write_text("Job timeout run", encoding="utf-8")
     result = CliRunner().invoke(cli.main, args)
