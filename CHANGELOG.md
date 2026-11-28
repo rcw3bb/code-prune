@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 - 2026-11-29
+
+### Changed
+
+- `unused-symbol` no longer reports Gosu declarations (classes, functions,
+  fields) annotated with `@Export`.
+
 ## 1.5.0 - 2026-11-29
 
 ### Changed

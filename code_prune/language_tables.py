@@ -163,6 +163,9 @@ SUPPRESS_WARNINGS_VALUES = frozenset({"unused", "all"})
 #: Annotation names marking a method as an override.
 OVERRIDE_ANNOTATION_NAMES = frozenset({"Override"})
 
+#: Annotation names marking a declaration as exported (used externally), per language.
+EXPORT_ANNOTATION_NAMES: dict[str, frozenset[str]] = {"Gosu": frozenset({"Export"})}
+
 #: Modifier node types marking a declaration as an override, per language.
 OVERRIDE_MODIFIER_TYPES: dict[str, frozenset[str]] = {
     "TypeScript": frozenset({"override_modifier"}),

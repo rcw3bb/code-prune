@@ -26,7 +26,7 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
 - code_prune/scanner.py — `Finding`/`Definition`/`ScanResult` + all detectors (unreachable, unused, obsolete, todo-marker, commented-out, class/function/field definitions) + `scan_file`
 - code_prune/searcher.py — `SymbolSearcher`: textual search of `--search-path` files to suppress unused-symbol findings (whole-word regex; methods and fields also need their class name in the same file; own file skipped)
 - code_prune/store.py — SQLite `SessionStore` (findings/definitions/identifiers tables, cross-file unused-symbol aggregation)
-- code_prune/suppression.py — `is_exempt_symbol`: overrides (Java/Gosu/TS/Python) and Java/Gosu `@SuppressWarnings("unused"|"all")` get no `Definition`
+- code_prune/suppression.py — `is_exempt_symbol`: overrides (Java/Gosu/TS/Python), Gosu `@Export`, and Java/Gosu `@SuppressWarnings("unused"|"all")` get no `Definition`
 - code_prune/reporter.py — JSON/HTML `write_outputs` (per-category counts, HTML category dropdown)
 - code_prune/cli.py — Click CLI entry point (`code-prune` script, `code_prune.cli:main`); file discovery honours config ignore + target-level `.codepruneignore`
 - tests/ — test package, mirrors `code_prune/` structure; modules named `test_*.py`
