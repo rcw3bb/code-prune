@@ -123,6 +123,26 @@ def test_gosu_suppress_warnings_array_forms(annotation: str) -> None:
     assert _defined(src, "A.gs", "Gosu") == {"A", "g"}
 
 
+def test_gosu_export_annotation_exempts_declaration() -> None:
+    """Gosu ``@Export`` (plain or qualified) exempts functions, fields and classes."""
+    src = (
+        b"@Export\nclass E { }\n"
+        b"class A {\n"
+        b"  @Export function f() {}\n"
+        b"  @gw.lang.Export private var x : int\n"
+        b'  @Export("name") function h() {}\n'
+        b"  function g() {}\n"
+        b"}\n"
+    )
+    assert _defined(src, "A.gs", "Gosu") == {"A", "g"}
+
+
+def test_export_annotation_ignored_outside_gosu() -> None:
+    """``@Export`` is only meaningful in Gosu."""
+    src = b"class A { @Export void f() {} }"
+    assert _defined(src, "A.java", "Java") == {"A", "f"}
+
+
 def test_gosu_class_level_suppress_warnings() -> None:
     """A suppressed Gosu class exempts its members."""
     src = b'@SuppressWarnings("unused")\nclass A {\n  function f() {}\n}\n'

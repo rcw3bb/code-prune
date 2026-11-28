@@ -3,7 +3,7 @@
 A declaration is exempt when it overrides an inherited member (it is invoked
 through its base type, so it never has a textual usage) or, for Java and Gosu,
 when it (or an enclosing class) carries ``@SuppressWarnings`` with ``"unused"``
-or ``"all"``.
+or ``"all"``, or when a Gosu declaration is annotated ``@Export``.
 
 Author: Ron Webb
 Since: 1.5.0
@@ -15,6 +15,7 @@ from tree_sitter import Node  # type: ignore[import-untyped]
 
 from .language_tables import (
     ANNOTATION_NODE_TYPES,
+    EXPORT_ANNOTATION_NAMES,
     OVERRIDE_ANNOTATION_NAMES,
     OVERRIDE_MODIFIER_TYPES,
     SUPPRESS_WARNINGS_NAME,
@@ -181,12 +182,27 @@ def _is_override(node: Node, source_bytes: bytes, language: str) -> bool:
     )
 
 
+def _is_exported(node: Node, source_bytes: bytes, language: str) -> bool:
+    """Return whether *node* carries an ``@Export``-style annotation.
+
+    Author: Ron Webb
+    Since: 1.6.0
+    """
+    export_names = EXPORT_ANNOTATION_NAMES.get(language, frozenset())
+    return any(
+        _annotation_name(annotation, source_bytes) in export_names
+        for annotation in _annotations(node, language)
+    )
+
+
 def is_exempt_symbol(node: Node, source_bytes: bytes, language: str) -> bool:
     """Return whether the declaration *node* must not be an unused-symbol finding.
 
     Author: Ron Webb
     Since: 1.5.0
     """
-    return _is_override(node, source_bytes, language) or _is_suppressed(
-        node, source_bytes, language
+    return (
+        _is_override(node, source_bytes, language)
+        or _is_exported(node, source_bytes, language)
+        or _is_suppressed(node, source_bytes, language)
     )
