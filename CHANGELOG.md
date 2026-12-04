@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.1.0 - 2026-12-04
+
+### Added
+
+- Baseline support: `--write-baseline` records every finding of a run to a JSON
+  file, and `--baseline` then reports only findings that file does not already
+  contain. Findings are matched by category, file and name (not by line and
+  column, which move with unrelated edits), and repeats of one key are matched
+  by count. The suppressed count appears in the console line, the JSON report
+  (`baseline-suppressed`) and the HTML summary.
+- `--fail-on-findings` exits with status `1` when findings remain, so a build
+  can fail only on newly introduced dead code once a baseline is committed.
+- `code_prune/imports.py` holds the per-language import-binding rules that used
+  to live in `scanner.py`.
+
+### Fixed
+
+- JavaScript/TypeScript aliased imports were bound twice: `import { a as b }`
+  recorded both `a` (the exported name) and `b` (the local binding), so a used
+  alias was reported as "Unused import 'a'" and an unused one produced two
+  findings for a single statement. Only the local name of each clause is bound
+  now.
+- `--workers` below `1` raised `ValueError` from the thread pool after file
+  discovery; it is rejected as a usage error instead.
+- `--output ""` wrote a report to an unnamed `.json` file, and `--output-dir`
+  pointing at an existing file raised `FileExistsError`; both are now reported
+  as one-line errors.
+- `--categories ""` selected nothing and printed `Found 0 finding(s)` for a file
+  full of dead code; an empty selection is now a usage error.
+- An invalid regex in `symbol_ignore` raised `re.PatternError` out of the scan;
+  the loader now names the file, line and pattern, and the CLI reports it
+  before scanning starts.
+
 ## 2.0.0 - 2026-12-04
 
 ### Added
