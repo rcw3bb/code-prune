@@ -20,6 +20,7 @@ from pathlib import Path
 
 from tree_sitter import Node, Tree  # type: ignore[import-untyped]
 
+from .imports import import_bound_name_nodes
 from .interpolation import interpolated_names
 from .language_tables import (
     BLOCK_NODE_TYPES,
@@ -308,67 +309,6 @@ class _Bindings:
     excluded_positions: set[int] = field(default_factory=set)
 
 
-def _import_bound_name_nodes(import_node: Node, language: str) -> list[Node]:
-    """Return the identifier nodes that *import_node* binds locally.
-
-    Author: Ron Webb
-    Since: 1.0.0
-    """
-    if language == "Python":
-        return _python_import_bound_names(import_node)
-    if language in ("JavaScript", "TypeScript"):
-        return [
-            n
-            for n in _iter_nodes(import_node)
-            if n.type in ("identifier", "property_identifier") and n != import_node
-        ]
-    # Java import_declaration / Gosu uses_declaration: bind the last identifier
-    # in the dotted/scoped name (the simple class name); skip wildcard imports.
-    identifiers = [n for n in import_node.named_children if n.type == "identifier"]
-    tail = _last_identifier(import_node)
-    return [tail] if tail is not None else identifiers
-
-
-def _python_import_bound_names(import_node: Node) -> list[Node]:
-    """Return bound-name identifier nodes for a Python import statement.
-
-    ``import a.b.c`` binds ``a``; ``import a.b.c as x`` and
-    ``from m import a as x`` bind ``x``; ``from m import a`` binds ``a``.
-    The ``from``-clause module path itself (``module_name`` field) is never a
-    binding and is excluded.
-
-    Author: Ron Webb
-    Since: 1.0.0
-    """
-    module_name = import_node.child_by_field_name("module_name")
-    bound: list[Node] = []
-    for child in import_node.named_children:
-        if child == module_name:
-            continue
-        if child.type == "aliased_import":
-            alias = child.named_children[-1] if child.named_children else None
-            if alias is not None:
-                bound.append(alias)
-        elif child.type == "dotted_name":
-            is_from_import = import_node.type == "import_from_statement"
-            target = (
-                child.named_children[-1] if is_from_import else child.named_children[0]
-            )
-            if target is not None:
-                bound.append(target)
-    return bound
-
-
-def _last_identifier(node: Node) -> Node | None:
-    """Return the last ``identifier`` descendant of *node*, if any.
-
-    Author: Ron Webb
-    Since: 1.0.0
-    """
-    identifiers = [n for n in _iter_nodes(node) if n.type == "identifier"]
-    return identifiers[-1] if identifiers else None
-
-
 def _local_bound_name_node(decl_node: Node, language: str) -> Node | None:
     """Return the identifier node bound by a local-variable declaration.
 
@@ -514,7 +454,7 @@ class _BindingCollector:
         Author: Ron Webb
         Since: 1.3.0
         """
-        for name_node in _import_bound_name_nodes(node, self._language):
+        for name_node in import_bound_name_nodes(node, self._language):
             self.bindings.import_bindings.append(
                 (name_node, _decode(self._source, name_node))
             )

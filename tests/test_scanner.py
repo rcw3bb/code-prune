@@ -133,6 +133,55 @@ def test_unused_import_flagged_javascript() -> None:
     assert "a" in _names_for(result.findings, CATEGORY_UNUSED_IMPORT)
 
 
+def test_aliased_javascript_import_binds_only_the_local_name() -> None:
+    """`import { a as b }` binds `b`; `a` is the exported name, not a binding."""
+    src = b"import { a as b } from 'mod';\nfunction foo() {\n  return b;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
+def test_unused_aliased_javascript_import_reports_local_name_once() -> None:
+    """An unused aliased import is one finding, named by its local binding."""
+    src = b"import { a as b } from 'mod';\nfunction foo() {\n  return 1;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == ["b"]
+
+
+def test_default_and_named_javascript_imports_bind_each_local_name() -> None:
+    """A default import binds its identifier; a named one binds its own name."""
+    src = (
+        b"import Default, { named } from 'mod';\n"
+        b"function foo() {\n  return Default;\n}\n"
+    )
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == ["named"]
+
+
+def test_namespace_javascript_import_binds_the_namespace_name() -> None:
+    """`import * as ns` binds `ns` only, never the module path."""
+    src = b"import * as ns from 'mod';\nfunction foo() {\n  return ns.x;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
+def test_side_effect_javascript_import_binds_nothing() -> None:
+    """A bare `import 'mod'` has no binding and must never be reported."""
+    src = b"import 'mod';\nfunction foo() {\n  return 1;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
+def test_aliased_typescript_import_binds_only_the_local_name() -> None:
+    """TypeScript aliases and inline `type` specifiers follow the same rule."""
+    src = (
+        b"import type { T } from 'mod';\n"
+        b"import { type U, v as w } from 'mod';\n"
+        b"function foo(x: T, y: U) {\n  return w(x, y);\n}\n"
+    )
+    result = scan_source(src, Path("a.ts"), "TypeScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
 def test_unused_import_flagged_java() -> None:
     """An unused Java import must be flagged with its simple class name."""
     src = b"import java.util.List;\n\npublic class Foo {\n}\n"
