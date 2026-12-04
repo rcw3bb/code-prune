@@ -466,6 +466,25 @@ def test_main_rejects_empty_output_name(tmp_path: Path) -> None:
     assert "--output" in result.output
 
 
+def test_main_malformed_symbol_ignore_reports_a_clean_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A bad regex in symbol_ignore must be a one-line error, not a traceback."""
+    (tmp_path / "a.py").write_text("def free():\n    return 1\n", encoding="utf-8")
+    ignore_file = tmp_path / "symbol_ignore"
+    ignore_file.write_text("^main$\n([unclosed\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "SYMBOL_IGNORE_PATH", ignore_file)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli.main, [str(tmp_path), "--output-dir", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 1
+    assert "line 2" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_main_output_dir_pointing_at_a_file_reports_an_error(tmp_path: Path) -> None:
     """An unwritable --output-dir must report a message, not a traceback."""
     (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")

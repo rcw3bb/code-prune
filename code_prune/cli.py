@@ -529,8 +529,14 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
     _console.print(f"[bold]Scanning[/bold] {len(files)} file(s)\u2026")
 
     searcher = _build_searcher(search_paths, search_extensions, workers)
+    name_ignore_patterns = _load_name_ignore_patterns(selected_categories)
     findings, interrupted = _scan_project(
-        files, db_path, workers, selected_categories, searcher
+        files,
+        db_path,
+        workers,
+        selected_categories,
+        searcher,
+        name_ignore_patterns,
     )
 
     if interrupted:
@@ -601,6 +607,24 @@ def _build_searcher(
     return SymbolSearcher(search_files, workers)
 
 
+def _load_name_ignore_patterns(categories: set[str]) -> list[re.Pattern[str]]:
+    """Load the symbol-name ignore patterns needed for *categories*.
+
+    Only the ``unused-symbol`` pass reads them, so they are loaded (and, if
+    malformed, reported) before the scan starts instead of after every file has
+    been processed.
+
+    Author: Ron Webb
+    Since: 2.1.0
+    """
+    if CATEGORY_UNUSED_SYMBOL not in categories:
+        return []
+    try:
+        return load_name_ignore_patterns(Path(SYMBOL_IGNORE_PATH))
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 def _compute_unused_symbols(
     store: SessionStore,
     session_id: str,
@@ -631,14 +655,18 @@ def _compute_unused_symbols(
         )
 
 
-def _scan_project(
+def _scan_project(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     files: list[Path],
     db_path: Path,
     workers: int,
     categories: set[str],
     searcher: SymbolSearcher | None = None,
+    name_ignore_patterns: list[re.Pattern[str]] | None = None,
 ) -> tuple[list[dict[str, object]], bool]:
     """Run the full scan pipeline and return ``(findings, interrupted)``.
+
+    *name_ignore_patterns* are the loaded symbol-name ignore patterns; when
+    ``None`` they are read from the configured ``symbol_ignore`` file.
 
     Author: Ron Webb
     Since: 1.0.0
@@ -651,11 +679,13 @@ def _scan_project(
         _run_concurrent_scan(files, store, session_id, workers, categories)
         findings = store.read_findings(session_id)
         if CATEGORY_UNUSED_SYMBOL in categories:
-            name_ignore_patterns = load_name_ignore_patterns(Path(SYMBOL_IGNORE_PATH))
+            patterns = (
+                name_ignore_patterns
+                if name_ignore_patterns is not None
+                else load_name_ignore_patterns(Path(SYMBOL_IGNORE_PATH))
+            )
             findings.extend(
-                _compute_unused_symbols(
-                    store, session_id, name_ignore_patterns, searcher
-                )
+                _compute_unused_symbols(store, session_id, patterns, searcher)
             )
     except KeyboardInterrupt:
         interrupted = True

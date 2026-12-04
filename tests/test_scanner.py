@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from code_prune.scanner import (
     CATEGORY_COMMENTED_OUT,
     CATEGORY_OBSOLETE,
@@ -578,3 +580,15 @@ def test_load_name_ignore_patterns_skips_comments_and_blanks(tmp_path: Path) -> 
     assert len(patterns) == 2
     assert any(p.search("main") for p in patterns)
     assert any(p.search("test_foo") for p in patterns)
+
+
+def test_load_name_ignore_patterns_reports_invalid_regex(tmp_path: Path) -> None:
+    """A pattern that does not compile must name the file, line and pattern."""
+    ignore_file = tmp_path / "symbol_ignore"
+    ignore_file.write_text("^main$\n([unclosed\n^other$\n", encoding="utf-8")
+    with pytest.raises(ValueError) as error:
+        load_name_ignore_patterns(ignore_file)
+    message = str(error.value)
+    assert str(ignore_file) in message
+    assert "line 2" in message
+    assert "([unclosed" in message

@@ -910,12 +910,24 @@ def scan_file(file_path: Path) -> ScanResult:
 def load_name_ignore_patterns(path: Path) -> list[re.Pattern[str]]:
     """Load regex symbol-name ignore patterns from *path*.
 
-    Lines starting with ``#`` and blank lines are skipped. Author: Ron Webb
+    Lines starting with ``#`` and blank lines are skipped. A pattern that does
+    not compile raises ``ValueError`` naming the file, the line and the
+    offending pattern, so a typo in a user-editable configuration file is
+    reported instead of surfacing as a raw ``re.PatternError`` traceback.
+
+    Author: Ron Webb
     Since: 1.0.0
     """
     patterns: list[re.Pattern[str]] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    text = path.read_text(encoding="utf-8", errors="replace")
+    for number, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
-        if stripped and not stripped.startswith("#"):
+        if not stripped or stripped.startswith("#"):
+            continue
+        try:
             patterns.append(re.compile(stripped))
+        except re.error as exc:
+            raise ValueError(
+                f"Invalid regex in {path} at line {number}: {stripped!r} ({exc})."
+            ) from exc
     return patterns
