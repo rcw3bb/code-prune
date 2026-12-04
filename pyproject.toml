@@ -1,6 +1,6 @@
 [project]
 name = "code-prune"
-version = "1.7.0"
+version = "2.0.0"
 description = "Find unreachable, unused, and obsolete code before it becomes technical debt."
 authors = [
     {name = "Ron Webb"}
@@ -59,6 +59,7 @@ include = [
     "code_prune/config.ini",
     "code_prune/.codepruneignore",
     "code_prune/symbol_ignore",
+    "code_prune/suppression_annotations.json",
     "CHANGELOG.md"
 ]
 

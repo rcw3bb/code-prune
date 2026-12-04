@@ -15,18 +15,21 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
 ## Tree
 
 - code_prune/ — main package; all new modules go here
-- code_prune/__init__.py — defines `__version__`, bootstraps `CONF_DIR` via `env-dir-bootstrap`; exposes `PATH_IGNORE_PATH`/`SYMBOL_IGNORE_PATH`
+- code_prune/__init__.py — defines `__version__`, bootstraps `CONF_DIR` via `env-dir-bootstrap`; exposes `PATH_IGNORE_PATH`/`SYMBOL_IGNORE_PATH`/`SUPPRESSION_ANNOTATIONS_PATH`
 - code_prune/logging.ini — `logenrich` logging config, packaged as a resource (log file: `code_prune.log`)
 - code_prune/config.ini — `[override] ignore-file` setting, packaged as a resource
 - code_prune/.codepruneignore — bundled default gitignore-style path-ignore patterns
 - code_prune/symbol_ignore — bundled default regex symbol-name-ignore patterns (for unused-symbol findings)
+- code_prune/suppression_annotations.json — bundled default JSON of suppression annotations (name, languages, optional parameter rules with `exists`/`in-array`/`in-array-only`/`in-all-arrays`); bootstrapped into `CONF_DIR`, exposed as `SUPPRESSION_ANNOTATIONS_PATH`
+- code_prune/annotation_config.py — loads/validates the annotation JSON into `AnnotationRuleSet` (`ParameterRule`/`AnnotationRule`/`AnnotationArgument`)
+- code_prune/interpolation.py — Gosu `$name` string-interpolation usages
 - code_prune/config.py — `Config` class reading `config.ini`
 - code_prune/parser.py — tree-sitter `Language`/`Parser` loader (Python, JavaScript, TypeScript, Java, Gosu)
 - code_prune/language_tables.py — per-language tree-sitter node-type tables, `EXTENSION_TO_LANGUAGE`/`SUPPORTED_EXTENSIONS`
 - code_prune/scanner.py — `Finding`/`Definition`/`ScanResult` + all detectors (unreachable, unused, obsolete, todo-marker, commented-out, class/function/field definitions) + `scan_file`
 - code_prune/searcher.py — `SymbolSearcher`: textual search of `--search-path` files to suppress unused-symbol findings (whole-word regex; methods and fields also need their class name in the same file; own file skipped)
 - code_prune/store.py — SQLite `SessionStore` (findings/definitions/identifiers tables, cross-file unused-symbol aggregation)
-- code_prune/suppression.py — `is_exempt_symbol`: overrides (Java/Gosu/TS/Python), Gosu `@Export`, and Java/Gosu `@SuppressWarnings("unused"|"all")` get no `Definition`
+- code_prune/suppression.py — `is_exempt_symbol`: overrides (Java/Gosu/TS/Python) plus annotations configured in `suppression_annotations.json` get no `Definition`
 - code_prune/reporter.py — JSON/HTML `write_outputs` (per-category counts, HTML category dropdown)
 - code_prune/cli.py — Click CLI entry point (`code-prune` script, `code_prune.cli:main`); file discovery honours config ignore + target-level `.codepruneignore`
 - tests/ — test package, mirrors `code_prune/` structure; modules named `test_*.py`
@@ -97,3 +100,9 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
   and `SessionStore.compute_unused_symbols` both take an optional
   `on_progress` callback so the `--search-path` phase isn't silent on large
   search paths (learned 11/22).
+- Suppression annotations are data, not code: add/alter them in
+  `suppression_annotations.json` (languages must have entries in
+  `language_tables.ANNOTATION_*` tables). Gosu `"$name"` is plain `string_content`
+  (only `${expr}` becomes an `interpolation` node), so `interpolation.py` scans it
+  with a regex; single-quoted Gosu strings are leaf literals and not interpolated.
+  Breaking config/API changes bump the major version (learned 12/4).

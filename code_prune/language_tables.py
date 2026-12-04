@@ -145,7 +145,7 @@ DECORATOR_NODE_TYPES: dict[str, frozenset[str]] = {
     "Gosu": frozenset({"annotation"}),
 }
 
-#: Languages whose declarations may carry ``@SuppressWarnings`` annotations.
+#: Languages whose declarations carry ``modifiers`` annotations (``@Override``).
 SUPPRESSIBLE_LANGUAGES = frozenset({"Java", "Gosu"})
 
 #: Annotation node types found inside a ``modifiers`` node, per language.
@@ -154,22 +154,36 @@ ANNOTATION_NODE_TYPES: dict[str, frozenset[str]] = {
     "Gosu": frozenset({"annotation"}),
 }
 
-#: Name of the annotation that suppresses warnings.
-SUPPRESS_WARNINGS_NAME = "SuppressWarnings"
+#: Node types holding an annotation's argument list, per language.
+ANNOTATION_ARGUMENT_LIST_TYPES: dict[str, frozenset[str]] = {
+    "Java": frozenset({"annotation_argument_list"}),
+    "Gosu": frozenset({"annotation_arguments"}),
+}
 
-#: ``@SuppressWarnings`` values (lower-case) that suppress unused-symbol findings.
-SUPPRESS_WARNINGS_VALUES = frozenset({"unused", "all"})
+#: Node types of a ``name = value`` annotation argument, per language.
+ANNOTATION_NAMED_ARGUMENT_TYPES: dict[str, frozenset[str]] = {
+    "Java": frozenset({"element_value_pair"}),
+    "Gosu": frozenset({"named_argument"}),
+}
+
+#: Node types of an array-valued annotation argument, per language.
+ANNOTATION_ARRAY_TYPES: dict[str, frozenset[str]] = {
+    "Java": frozenset({"element_value_array_initializer"}),
+    "Gosu": frozenset({"initializer_expression"}),
+}
 
 #: Annotation names marking a method as an override.
 OVERRIDE_ANNOTATION_NAMES = frozenset({"Override"})
-
-#: Annotation names marking a declaration as exported (used externally), per language.
-EXPORT_ANNOTATION_NAMES: dict[str, frozenset[str]] = {"Gosu": frozenset({"Export"})}
 
 #: Modifier node types marking a declaration as an override, per language.
 OVERRIDE_MODIFIER_TYPES: dict[str, frozenset[str]] = {
     "TypeScript": frozenset({"override_modifier"}),
     "Gosu": frozenset({"override"}),
+}
+
+#: String-text node types that may contain ``$name`` interpolation, per language.
+INTERPOLATED_TEXT_NODE_TYPES: dict[str, frozenset[str]] = {
+    "Gosu": frozenset({"string_content"}),
 }
 
 #: Identifier-like node types counted as a "usage" of a name.

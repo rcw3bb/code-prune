@@ -20,6 +20,7 @@ from pathlib import Path
 
 from tree_sitter import Node, Tree  # type: ignore[import-untyped]
 
+from .interpolation import interpolated_names
 from .language_tables import (
     BLOCK_NODE_TYPES,
     CLASS_NODE_TYPES,
@@ -643,15 +644,21 @@ def _collect_usage_names(
 ) -> list[str]:
     """Return every usage-identifier name in *tree*, skipping binding sites.
 
+    Gosu ``$name`` string interpolations are counted as usages too.
+
     Author: Ron Webb
     Since: 1.0.0
     """
     usage_types = USAGE_NODE_TYPES.get(language, frozenset())
-    return [
+    names = [
         _decode(source_bytes, node)
         for node in _iter_nodes(tree.root_node)
         if node.type in usage_types and node.start_byte not in excluded_positions
     ]
+    names.extend(
+        interpolated_names(_iter_nodes(tree.root_node), source_bytes, language)
+    )
+    return names
 
 
 def detect_unused_bindings(
