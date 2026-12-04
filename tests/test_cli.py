@@ -443,6 +443,41 @@ def test_main_unknown_category_fails(tmp_path: Path) -> None:
     assert result.exit_code != 0
 
 
+def test_parse_categories_rejects_empty_string() -> None:
+    """An empty --categories value must not silently report nothing."""
+    with pytest.raises(click.UsageError):
+        cli._parse_categories("  ,  ")
+
+
+def test_main_workers_below_one_is_usage_error(tmp_path: Path) -> None:
+    """--workers must reject a value that cannot start a thread pool."""
+    runner = CliRunner()
+    result = runner.invoke(cli.main, [str(tmp_path), "--workers", "0"])
+    assert result.exit_code == 2
+    assert "workers" in result.output.lower()
+
+
+def test_main_rejects_empty_output_name(tmp_path: Path) -> None:
+    """--output must name a file, so an empty value is a usage error."""
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    runner = CliRunner()
+    result = runner.invoke(cli.main, [str(tmp_path), "--output", ""])
+    assert result.exit_code == 2
+    assert "--output" in result.output
+
+
+def test_main_output_dir_pointing_at_a_file_reports_an_error(tmp_path: Path) -> None:
+    """An unwritable --output-dir must report a message, not a traceback."""
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    blocker = tmp_path / "reports"
+    blocker.write_text("not a directory\n", encoding="utf-8")
+    runner = CliRunner()
+    result = runner.invoke(cli.main, [str(tmp_path), "--output-dir", str(blocker)])
+    assert result.exit_code == 1
+    assert "Could not write the report" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_main_target_list_scans_listed_targets(tmp_path: Path) -> None:
     """--target-list should treat PATH as a file listing target paths."""
     sample = tmp_path / "a.py"

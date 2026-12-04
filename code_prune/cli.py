@@ -137,6 +137,10 @@ def _parse_categories(raw: str) -> set[str]:
     Since: 1.0.0
     """
     requested = {part.strip().lower() for part in raw.split(",") if part.strip()}
+    if not requested:
+        raise click.UsageError(
+            "No categories given. Valid categories: " + ", ".join(CLI_CATEGORIES) + "."
+        )
     unknown = requested - set(CLI_CATEGORIES)
     if unknown:
         raise click.UsageError(
@@ -417,7 +421,7 @@ def _run_concurrent_scan(
 )
 @click.option(
     "--workers",
-    type=int,
+    type=click.IntRange(min=1),
     default=min(32, (os.cpu_count() or 1) + 4),
     help=(
         "Number of parallel worker threads used to scan files and to read "
@@ -533,14 +537,21 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
         raise SystemExit(1)
 
     stem = Path(output).stem
-    written = write_outputs(
-        findings,
-        output_dir,
-        stem,
-        fmt,
-        paths_scanned=[str(p) for p in paths],
-        categories=sorted(selected_categories),
-    )
+    if not stem:
+        raise click.UsageError("--output must name a file, not an empty string.")
+    try:
+        written = write_outputs(
+            findings,
+            output_dir,
+            stem,
+            fmt,
+            paths_scanned=[str(p) for p in paths],
+            categories=sorted(selected_categories),
+        )
+    except OSError as exc:
+        raise click.ClickException(
+            f"Could not write the report to {output_dir}: {exc}"
+        ) from exc
 
     _logger.info(
         "Found %s finding(s) -> %s", len(findings), ", ".join(str(w) for w in written)
