@@ -13,6 +13,7 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Generator
+from datetime import datetime
 from pathlib import Path
 
 import click
@@ -34,6 +35,7 @@ from . import __app_name__ as _APP_NAME
 from . import CONF_DIR
 from . import PATH_IGNORE_PATH
 from . import SYMBOL_IGNORE_PATH
+from .baseline import Baseline
 from .config import Config
 from .language_tables import SUPPORTED_EXTENSIONS
 from .reporter import write_outputs
@@ -50,6 +52,7 @@ from .store import SessionStore
 
 _VALID_FORMATS = ("json", "html", "all")
 _TARGET_IGNORE_FILENAME = ".codepruneignore"
+_BASELINE_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
 def _configure_stream_encoding(stream: object) -> None:
@@ -480,6 +483,37 @@ def _run_concurrent_scan(
         "(e.g. xml,json,py). Omit to search every text file."
     ),
 )
+@click.option(
+    "--baseline",
+    "baseline_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help=(
+        "Baseline file of known findings (as written by --write-baseline). "
+        "Findings it already lists are counted but not reported, so only new "
+        "dead code shows up."
+    ),
+)
+@click.option(
+    "--write-baseline",
+    "write_baseline_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=None,
+    help=(
+        "Write every finding of this run to PATH as a baseline, then report as "
+        "usual. Use it once to pin the current state of an existing project."
+    ),
+)
+@click.option(
+    "--fail-on-findings",
+    "fail_on_findings",
+    is_flag=True,
+    default=False,
+    help=(
+        "Exit with status 1 when any finding is reported. Combine with "
+        "--baseline so a build fails only on newly introduced dead code."
+    ),
+)
 def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
     path: str,
     ext: str,
@@ -492,6 +526,9 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
     target_list: bool,
     search_path: str,
     search_ext: str,
+    baseline_path: Path | None,
+    write_baseline_path: Path | None,
+    fail_on_findings: bool,
 ) -> None:
     """Scan source files for unreachable, unused, and obsolete code.
 
@@ -508,6 +545,7 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
             f"[yellow]Ignoring unsupported extension(s): {', '.join(unsupported)}[/yellow]"
         )
     selected_categories = _parse_categories(categories)
+    baseline = _load_baseline(baseline_path)
     search_paths = _parse_paths(search_path)
     search_extensions = _parse_extensions(search_ext)
     if search_extensions and not search_paths:
@@ -542,6 +580,13 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
     if interrupted:
         raise SystemExit(1)
 
+    if write_baseline_path is not None:
+        _write_baseline(findings, write_baseline_path)
+
+    suppressed = 0
+    if baseline is not None:
+        findings, suppressed = baseline.split(findings)
+
     stem = Path(output).stem
     if not stem:
         raise click.UsageError("--output must name a file, not an empty string.")
@@ -553,6 +598,7 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
             fmt,
             paths_scanned=[str(p) for p in paths],
             categories=sorted(selected_categories),
+            suppressed=suppressed,
         )
     except OSError as exc:
         raise click.ClickException(
@@ -563,9 +609,57 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
         "Found %s finding(s) -> %s", len(findings), ", ".join(str(w) for w in written)
     )
     _console.print(
-        f"[bold green]Found {len(findings)} finding(s)[/bold green] -> "
+        f"[bold green]Found {len(findings)} finding(s)[/bold green]"
+        + _suppressed_suffix(suppressed)
+        + " -> "
         + ", ".join(str(w) for w in written)
     )
+    if fail_on_findings and findings:
+        raise SystemExit(1)
+
+
+def _load_baseline(path: Path | None) -> Baseline | None:
+    """Read the baseline file at *path*, or ``None`` when none was given.
+
+    A malformed baseline is reported as a one-line error rather than a
+    traceback, because the file is hand-editable and meant to be committed.
+
+    Author: Ron Webb
+    Since: 2.1.0
+    """
+    if path is None:
+        return None
+    try:
+        return Baseline.load(path)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _write_baseline(findings: list[dict[str, object]], path: Path) -> None:
+    """Write *findings* to *path* as a baseline under the current timestamp.
+
+    Author: Ron Webb
+    Since: 2.1.0
+    """
+    baseline = Baseline.from_findings(findings)
+    try:
+        baseline.save(path, datetime.now().strftime(_BASELINE_TIMESTAMP_FORMAT))
+    except OSError as exc:
+        raise click.ClickException(
+            f"Could not write the baseline to {path}: {exc}"
+        ) from exc
+    _console.print(f"[bold]Baseline written[/bold] {path} ({baseline.size} finding(s))")
+
+
+def _suppressed_suffix(suppressed: int) -> str:
+    """Return the console suffix naming findings hidden by the baseline.
+
+    Author: Ron Webb
+    Since: 2.1.0
+    """
+    if not suppressed:
+        return ""
+    return f" ({suppressed} known finding(s) hidden by the baseline)"
 
 
 def _discover_all_files(
