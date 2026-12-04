@@ -1,0 +1,18 @@
+{
+  "annotations": [
+    {
+      "name": "SuppressWarnings",
+      "languages": ["Java", "Gosu"],
+      "parameters": [
+        {
+          "values": ["unused", "all"],
+          "match": "in-array"
+        }
+      ]
+    },
+    {
+      "name": "Export",
+      "languages": ["Gosu"]
+    }
+  ]
+}

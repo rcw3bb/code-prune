@@ -10,12 +10,90 @@ from pathlib import Path
 
 import pytest
 
+from code_prune.parser import parse
 from code_prune.scanner import scan_source
+from code_prune.annotation_config import parse_annotation_rules
+from code_prune.suppression import is_exempt_symbol
 
 
 def _defined(source: bytes, filename: str, language: str) -> set[str]:
     result = scan_source(source, Path(filename), language)
     return {d.name for d in result.definitions}
+
+
+def _exempt_functions(source: bytes, language: str, annotation: dict) -> set[str]:
+    """Names of functions exempted by a custom single-annotation configuration."""
+    rules = parse_annotation_rules({"annotations": [annotation]})
+    tree = parse(source, language)
+    pending = [tree.root_node]
+    exempt: set[str] = set()
+    while pending:
+        node = pending.pop()
+        pending.extend(node.children)
+        name_node = node.child_by_field_name("name")
+        if node.type.endswith("method_declaration") or node.type == (
+            "function_declaration"
+        ):
+            if is_exempt_symbol(node, source, language, rules):
+                exempt.add(source[name_node.start_byte : name_node.end_byte].decode())
+    return exempt
+
+
+def _keep(match: str, *values: str, name: str | None = None) -> dict:
+    parameter: dict = {"values": list(values), "match": match}
+    if name is not None:
+        parameter["name"] = name
+    return {"name": "Keep", "languages": ["Java", "Gosu"], "parameters": [parameter]}
+
+
+_JAVA_KEEP = (
+    b"class A {\n"
+    b'  @Keep("x") void plain() {}\n'
+    b'  @Keep({"x", "y"}) void both() {}\n'
+    b'  @Keep(names = {"x"}) void named() {}\n'
+    b'  @Keep({"y"}) void other() {}\n'
+    b"  void bare() {}\n"
+    b"}\n"
+)
+
+_GOSU_KEEP = (
+    b"class A {\n"
+    b'  @Keep("x") function plain() {}\n'
+    b'  @Keep({"x", "y"}) function both() {}\n'
+    b'  @Keep(:names = {"x"}) function named() {}\n'
+    b'  @Keep({"y"}) function other() {}\n'
+    b"  function bare() {}\n"
+    b"}\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("language", "source"), [("Java", _JAVA_KEEP), ("Gosu", _GOSU_KEEP)]
+)
+@pytest.mark.parametrize(
+    ("annotation", "expected"),
+    [
+        (_keep("exists", "x"), {"plain", "both", "named"}),
+        (_keep("in-array", "x"), {"plain", "both", "named"}),
+        (_keep("in-array-only", "x"), {"both", "named"}),
+        (_keep("in-array-only", "x", name="names"), {"named"}),
+        (_keep("in-all-arrays", "x", "y"), {"both"}),
+    ],
+)
+def test_configured_parameter_matching_in_real_code(
+    language: str, source: bytes, annotation: dict, expected: set[str]
+) -> None:
+    """Parameter qualifiers work on Java and Gosu syntax trees."""
+    assert _exempt_functions(source, language, annotation) == expected
+
+
+def test_configured_annotation_without_parameters_and_language_scope() -> None:
+    """An annotation only applies to its configured languages."""
+    annotation = {"name": "Keep", "languages": ["Gosu"]}
+    java = b"class A { @Keep void f() {} }"
+    gosu = b"class A { @Keep function f() {} }"
+    assert _exempt_functions(java, "Java", annotation) == set()
+    assert _exempt_functions(gosu, "Gosu", annotation) == {"f"}
 
 
 def test_python_override_decorators_exempt() -> None:

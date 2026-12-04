@@ -1,6 +1,6 @@
 # code-prune
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rcw3bb/code-prune/blob/main/LICENSE) [![Version](https://img.shields.io/badge/Version-1.7.0-green.svg)](https://github.com/rcw3bb/code-prune/blob/main/CHANGELOG.md) [![Python](https://img.shields.io/badge/Python-3.14%2B-blue)](https://www.python.org/) [![PyPI](https://img.shields.io/badge/PyPI-code--prune-orange)](https://pypi.org/project/code-prune/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rcw3bb/code-prune/blob/main/LICENSE) [![Version](https://img.shields.io/badge/Version-2.0.0-green.svg)](https://github.com/rcw3bb/code-prune/blob/main/CHANGELOG.md) [![Python](https://img.shields.io/badge/Python-3.14%2B-blue)](https://www.python.org/) [![PyPI](https://img.shields.io/badge/PyPI-code--prune-orange)](https://pypi.org/project/code-prune/)
 
 
 A CLI tool that scans a codebase for unreachable, unused, and obsolete code,
@@ -89,7 +89,8 @@ HTML summary line shows only the total number of findings.
 
 Logging is bootstrapped via `env-dir-bootstrap`. Set the `CODE_PRUNE_CONFIG_DIR`
 environment variable to override the default configuration directory used to
-resolve `logging.ini`, `config.ini`, `.codepruneignore`, and `symbol_ignore`.
+resolve `logging.ini`, `config.ini`, `.codepruneignore`, `symbol_ignore`, and
+`suppression_annotations.json`.
 
 ### Ignoring files and directories
 
@@ -115,10 +116,48 @@ intentionally-unreferenced symbols.
 
 Overriding members are also never reported as unused symbols: Java `@Override`,
 Gosu `override` / `@Override`, TypeScript `override`, and Python `@override` /
-`@typing.override`. In Java and Gosu, declarations annotated with
-`@SuppressWarnings("unused")` or `@SuppressWarnings("all")` (including a class
-annotated that way, which covers all of its members) are skipped as well, as are
-Gosu declarations annotated with `@Export` (on a class, this covers its members).
+`@typing.override`.
+
+Gosu `$name` and `${expr}` string interpolation in double-quoted strings counts
+as a usage of `name` (single-quoted Gosu strings are not interpolated).
+
+### Suppression annotations
+
+`suppression_annotations.json` configures the annotations that exempt a
+declaration from "unused" findings. An annotation on a class also exempts all
+of its members. The default file contains:
+
+```json
+{
+  "annotations": [
+    {
+      "name": "SuppressWarnings",
+      "languages": ["Java", "Gosu"],
+      "parameters": [{"values": ["unused", "all"], "match": "in-array"}]
+    },
+    {"name": "Export", "languages": ["Gosu"]}
+  ]
+}
+```
+
+- `name` is the simple annotation name (`@a.b.Name` matches `Name`).
+- `languages` lists every language the annotation applies to (`Java`, `Gosu`).
+- `parameters` is optional. Without it, the annotation suppresses by being
+  present; with it, at least one parameter rule must match. A rule has
+  `values` (case-insensitive strings, any one is enough unless noted),
+  an optional `name` (only inspect the argument with that name; a positional
+  argument is named `value`; omit to inspect every argument) and a `match`
+  qualifier (default `exists`):
+
+| `match`         | Satisfied when                                                              |
+|-----------------|------------------------------------------------------------------------------|
+| `exists`        | a value appears anywhere in an argument (plain, array or nested literal).    |
+| `in-array`      | a value is a plain argument or an element of an array argument.              |
+| `in-array-only` | a value is an element of an array argument (a plain argument does not count).|
+| `in-all-arrays` | **all** values are present once the elements of every array argument are combined. |
+
+Edit the copy in the configuration directory (`CODE_PRUNE_CONFIG_DIR`) to
+change the behaviour; an invalid file stops the scan with an explanatory error.
 
 ## Development
 

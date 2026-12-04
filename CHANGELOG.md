@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.0.0 - 2026-12-04
+
+### Added
+
+- `suppression_annotations.json`: JSON configuration of the annotations that
+  exempt declarations from `unused-symbol`. Each annotation lists one or more
+  languages and optional parameter rules (`values`, optional `name`, and a
+  `match` of `exists`, `in-array`, `in-array-only` or `in-all-arrays`). It is
+  bootstrapped into `CODE_PRUNE_CONFIG_DIR` so it can be customised.
+- Gosu `$name` string interpolation (double-quoted strings) now counts as a
+  usage, so symbols referenced only that way are no longer reported as unused.
+
+### Changed
+
+- **Breaking:** the `@SuppressWarnings` (Java/Gosu) and `@Export` (Gosu) rules
+  moved from hard-coded tables (`SUPPRESS_WARNINGS_NAME`,
+  `SUPPRESS_WARNINGS_VALUES`, `EXPORT_ANNOTATION_NAMES` in
+  `code_prune.language_tables`) into the default JSON file, which preserves the
+  previous behaviour.
+
 ## 1.7.0 - 2026-11-29
 
 ### Changed
