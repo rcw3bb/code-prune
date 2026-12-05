@@ -22,16 +22,41 @@ def test_gosu_simple_interpolation_counts_as_usage() -> None:
     assert {"one", "two", "three_3"} <= set(usages)
 
 
-def test_gosu_escaped_dollar_and_single_quotes_are_not_usages() -> None:
-    """Escaped ``\\$name``, a lone ``$`` and single-quoted strings are text."""
+def test_gosu_single_quoted_interpolation_counts_as_usage() -> None:
+    """``'$name'`` and ``'${expr}'`` (raw text in the grammar) are usages."""
     src = (
         b"class A {\n  function f() {\n"
-        b'    var a = "x \\$escaped $ 5 $9"\n'
-        b"    var b = 'y $single ${other}'\n"
+        b"    var s = 'a $one b ${two(three.four)} \\$nope \\${nor}'\n"
         b"  }\n}\n"
     )
     usages = set(_usages(src, "A.gs", "Gosu"))
-    assert not usages & {"escaped", "single", "other", "9"}
+    assert {"one", "two", "three", "four"} <= usages
+    assert not usages & {"nope", "nor"}
+
+
+def test_gosu_escaped_dollar_and_lone_dollar_are_not_usages() -> None:
+    """Escaped ``\\$name`` and a lone ``$`` in a double-quoted string are text."""
+    src = b'class A {\n  function f() {\n    var a = "x \\$escaped $ 5 $9"\n  }\n}\n'
+    usages = set(_usages(src, "A.gs", "Gosu"))
+    assert not usages & {"escaped", "9"}
+
+
+def test_gosu_local_used_only_in_backtick_template_is_not_unused() -> None:
+    """A local referenced via ``${message}`` in a backtick template is used."""
+    src = (
+        b"class A {\n  function f() {\n"
+        b'    var message = "Test"\n'
+        b'    var payload = `{"messageBody": "${message}"}`\n'
+        b"  }\n}\n"
+    )
+    result = scan_source(src, Path("A.gs"), "Gosu")
+    unused_locals = {
+        finding.name
+        for finding in result.findings
+        if finding.category == "unused-local"
+    }
+    assert "message" not in unused_locals
+    assert unused_locals == {"payload"}
 
 
 def test_interpolation_only_applies_to_gosu() -> None:
