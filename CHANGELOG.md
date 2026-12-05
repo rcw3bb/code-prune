@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 - 2026-12-05
+
+### Added
+
+- Gosu string interpolation in single-quoted strings now counts as a usage:
+  both `'$name'` and `'${expr}'` (every identifier inside the expression), so
+  symbols referenced only that way are no longer reported as unused. Escaped
+  `\$` is ignored in both quote styles.
+
 ## 2.0.0 - 2026-12-04
 
 ### Added

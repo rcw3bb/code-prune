@@ -104,5 +104,6 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
   `suppression_annotations.json` (languages must have entries in
   `language_tables.ANNOTATION_*` tables). Gosu `"$name"` is plain `string_content`
   (only `${expr}` becomes an `interpolation` node), so `interpolation.py` scans it
-  with a regex; single-quoted Gosu strings are leaf literals and not interpolated.
-  Breaking config/API changes bump the major version (learned 12/4).
+  with a regex; single-quoted Gosu strings are childless `string_literal` leaves
+  whose `$name`/`${expr}` are also regex-scanned (learned 12/5). The user prefers
+  minor version bumps for this work (1.8.0), not major.
