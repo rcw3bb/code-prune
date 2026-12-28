@@ -24,14 +24,17 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
 - code_prune/annotation_config.py — loads/validates the annotation JSON into `AnnotationRuleSet` (`ParameterRule`/`AnnotationRule`/`AnnotationArgument`)
 - code_prune/interpolation.py — Gosu `$name` string-interpolation usages
 - code_prune/config.py — `Config` class reading `config.ini`
+- code_prune/imports.py — per-language rules for the local names an import/uses clause binds (`import_bound_name_nodes`)
+- code_prune/baseline.py — `Baseline`: pins known findings by `(category, file, name)` count so `--baseline` reports only new ones
 - code_prune/parser.py — tree-sitter `Language`/`Parser` loader (Python, JavaScript, TypeScript, Java, Gosu)
 - code_prune/language_tables.py — per-language tree-sitter node-type tables, `EXTENSION_TO_LANGUAGE`/`SUPPORTED_EXTENSIONS`
 - code_prune/scanner.py — `Finding`/`Definition`/`ScanResult` + all detectors (unreachable, unused, obsolete, todo-marker, commented-out, class/function/field definitions) + `scan_file`
 - code_prune/searcher.py — `SymbolSearcher`: textual search of `--search-path` files to suppress unused-symbol findings (whole-word regex; methods and fields also need their class name in the same file; own file skipped)
 - code_prune/store.py — SQLite `SessionStore` (findings/definitions/identifiers tables, cross-file unused-symbol aggregation)
 - code_prune/suppression.py — `is_exempt_symbol`: overrides (Java/Gosu/TS/Python) plus annotations configured in `suppression_annotations.json` get no `Definition`
-- code_prune/reporter.py — JSON/HTML `write_outputs` (per-category counts, HTML category dropdown)
-- code_prune/cli.py — Click CLI entry point (`code-prune` script, `code_prune.cli:main`); file discovery honours config ignore + target-level `.codepruneignore`
+- code_prune/reporter.py — JSON/HTML `write_outputs` (per-category counts, HTML category dropdown, `baseline-suppressed` when a baseline hid findings)
+- code_prune/list_file.py — `read_list_file` (one-entry-per-line files, shared by `--target-list` and `--search-path-list`) + `resolve_search_dirs` (joins and validates listed search directories)
+- code_prune/cli.py — Click CLI entry point (`code-prune` script, `code_prune.cli:main`); file discovery honours config ignore + target-level `.codepruneignore`; `--search-path-list`/`--search-path-dir`; `--baseline`/`--write-baseline`/`--fail-on-findings`
 - tests/ — test package, mirrors `code_prune/` structure; modules named `test_*.py`
 - tests/fixtures/cli_project/ — small multi-file fixture project for CLI end-to-end tests
 - .github/workflows/tests.yml — CI: black --check, pylint, pytest (--cov-fail-under=80) on push/PR to any branch
@@ -41,6 +44,7 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
 - CHANGELOG.md — Keep a Changelog format
 - README.md — includes license and version badges
 - LICENSE — MIT License
+- specs/ — Spec Kit feature folders (`001-search-path-list/`: intent, spec, plan and design docs); `.specify/` holds the constitution and Spec Kit tooling
 
 ## Rules
 
@@ -107,3 +111,10 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
   with a regex; single-quoted Gosu strings are childless `string_literal` leaves
   whose `$name`/`${expr}` are also regex-scanned (learned 12/5). The user prefers
   minor version bumps for this work (1.8.0), not major.
+- A JS/TS `import_specifier` binds its *last* identifier (the alias when
+  present, else the imported name); the first is the exported name and must not
+  be a binding (learned 12/4).
+- Ask before bumping the version: the user declined a bump for
+  `--search-path-list`, which joined the unreleased 2.2.0 entry (learned 12/29).
+- `tree-sitter-gosu` pins the `tree-sitter` range it works with (0.3.1 needs
+  `>=0.27.0`), so upgrade the two together (learned 12/28).

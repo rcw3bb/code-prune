@@ -443,6 +443,60 @@ def test_main_unknown_category_fails(tmp_path: Path) -> None:
     assert result.exit_code != 0
 
 
+def test_parse_categories_rejects_empty_string() -> None:
+    """An empty --categories value must not silently report nothing."""
+    with pytest.raises(click.UsageError):
+        cli._parse_categories("  ,  ")
+
+
+def test_main_workers_below_one_is_usage_error(tmp_path: Path) -> None:
+    """--workers must reject a value that cannot start a thread pool."""
+    runner = CliRunner()
+    result = runner.invoke(cli.main, [str(tmp_path), "--workers", "0"])
+    assert result.exit_code == 2
+    assert "workers" in result.output.lower()
+
+
+def test_main_rejects_empty_output_name(tmp_path: Path) -> None:
+    """--output must name a file, so an empty value is a usage error."""
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    runner = CliRunner()
+    result = runner.invoke(cli.main, [str(tmp_path), "--output", ""])
+    assert result.exit_code == 2
+    assert "--output" in result.output
+
+
+def test_main_malformed_symbol_ignore_reports_a_clean_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A bad regex in symbol_ignore must be a one-line error, not a traceback."""
+    (tmp_path / "a.py").write_text("def free():\n    return 1\n", encoding="utf-8")
+    ignore_file = tmp_path / "symbol_ignore"
+    ignore_file.write_text("^main$\n([unclosed\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "SYMBOL_IGNORE_PATH", ignore_file)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli.main, [str(tmp_path), "--output-dir", str(tmp_path / "o")]
+    )
+
+    assert result.exit_code == 1
+    assert "line 2" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_main_output_dir_pointing_at_a_file_reports_an_error(tmp_path: Path) -> None:
+    """An unwritable --output-dir must report a message, not a traceback."""
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    blocker = tmp_path / "reports"
+    blocker.write_text("not a directory\n", encoding="utf-8")
+    runner = CliRunner()
+    result = runner.invoke(cli.main, [str(tmp_path), "--output-dir", str(blocker)])
+    assert result.exit_code == 1
+    assert "Could not write the report" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_main_target_list_scans_listed_targets(tmp_path: Path) -> None:
     """--target-list should treat PATH as a file listing target paths."""
     sample = tmp_path / "a.py"
@@ -500,10 +554,17 @@ def test_main_cross_file_unused_symbol_resolved_across_project(tmp_path: Path) -
     assert "orphan" in unused_names
 
 
+def _findings(out_dir: Path) -> list[dict[str, object]]:
+    """Return the findings of the JSON report."""
+    report = (out_dir / "code-prune-output.json").read_text(encoding="utf-8")
+    return json.loads(report)["findings"]
+
+
 def _unused_symbol_names(out_dir: Path) -> set[str]:
     """Return the names of unused-symbol findings from the JSON report."""
-    data = json.loads((out_dir / "code-prune-output.json").read_text(encoding="utf-8"))
-    return {f["name"] for f in data["findings"] if f["category"] == "unused-symbol"}
+    return {
+        str(f["name"]) for f in _findings(out_dir) if f["category"] == "unused-symbol"
+    }
 
 
 def _make_search_project(tmp_path: Path) -> tuple[Path, Path]:
@@ -664,3 +725,415 @@ def test_cli_command_scans_fixture_project(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert (out_dir / "code-prune-output.json").exists()
     assert (out_dir / "code-prune-output.html").exists()
+
+
+# ---------------------------------------------------------------------------
+# baseline and exit-code options
+# ---------------------------------------------------------------------------
+
+
+def _dead_code_project(tmp_path: Path) -> Path:
+    """Write the two-statement sample used by the baseline tests."""
+    (tmp_path / "a.py").write_text(
+        "def foo():\n    return 1\n    print('dead')\n", encoding="utf-8"
+    )
+    return tmp_path
+
+
+def test_main_write_baseline_pins_findings(tmp_path: Path) -> None:
+    """--write-baseline records the findings of the run, then reports them."""
+    project = _dead_code_project(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    out_dir = tmp_path / "out"
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli.main,
+        [
+            str(project),
+            "--categories",
+            "unreachable",
+            "--output-dir",
+            str(out_dir),
+            "--write-baseline",
+            str(baseline),
+        ],
+    )
+
+    assert result.exit_code == 0
+    data = json.loads((out_dir / "code-prune-output.json").read_text("utf-8"))
+    assert len(data["findings"]) == 1
+    assert json.loads(baseline.read_text("utf-8"))["findings"][0]["name"] == (
+        "expression_statement"
+    )
+
+
+def test_main_baseline_hides_known_findings(tmp_path: Path) -> None:
+    """A pinned finding is counted as suppressed instead of reported."""
+    project = _dead_code_project(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    out_dir = tmp_path / "out"
+    runner = CliRunner()
+
+    assert (
+        runner.invoke(
+            cli.main,
+            [
+                str(project),
+                "--categories",
+                "unreachable",
+                "--output-dir",
+                str(out_dir / "1"),
+                "--write-baseline",
+                str(baseline),
+            ],
+        ).exit_code
+        == 0
+    )
+    result = runner.invoke(
+        cli.main,
+        [
+            str(project),
+            "--categories",
+            "unreachable",
+            "--output-dir",
+            str(out_dir / "2"),
+            "--baseline",
+            str(baseline),
+        ],
+    )
+
+    data = json.loads((out_dir / "2" / "code-prune-output.json").read_text("utf-8"))
+    assert result.exit_code == 0
+    assert data["findings"] == []
+    assert data["baseline-suppressed"] == 1
+    assert "hidden by the baseline" in result.output
+
+
+def test_main_baseline_reports_one_more_occurrence_as_new(tmp_path: Path) -> None:
+    """A second finding with a pinned key is new: the baseline pins a count."""
+    project = _dead_code_project(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    out_dir = tmp_path / "out"
+    runner = CliRunner()
+
+    assert (
+        runner.invoke(
+            cli.main,
+            [
+                str(project),
+                "--categories",
+                "unreachable",
+                "--output-dir",
+                str(out_dir / "1"),
+                "--write-baseline",
+                str(baseline),
+            ],
+        ).exit_code
+        == 0
+    )
+    (project / "a.py").write_text(
+        "def foo():\n    return 1\n    print('dead')\n\n\ndef bar():\n    return 2\n    print('dead2')\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(
+        cli.main,
+        [
+            str(project),
+            "--categories",
+            "unreachable",
+            "--output-dir",
+            str(out_dir / "2"),
+            "--baseline",
+            str(baseline),
+        ],
+    )
+
+    data = json.loads((out_dir / "2" / "code-prune-output.json").read_text("utf-8"))
+    assert result.exit_code == 0
+    assert len(data["findings"]) == 1
+    assert data["baseline-suppressed"] == 1
+
+
+def test_main_fail_on_findings_sets_exit_code(tmp_path: Path) -> None:
+    """--fail-on-findings exits 1 while findings remain."""
+    project = _dead_code_project(tmp_path)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli.main,
+        [
+            str(project),
+            "--categories",
+            "unreachable",
+            "--output-dir",
+            str(tmp_path / "o"),
+            "--fail-on-findings",
+        ],
+    )
+
+    assert result.exit_code == 1
+
+
+def test_main_fail_on_findings_passes_when_baseline_covers_everything(
+    tmp_path: Path,
+) -> None:
+    """--fail-on-findings exits 0 when the baseline hides every finding."""
+    project = _dead_code_project(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    runner = CliRunner()
+
+    assert (
+        runner.invoke(
+            cli.main,
+            [
+                str(project),
+                "--categories",
+                "unreachable",
+                "--output-dir",
+                str(tmp_path / "1"),
+                "--write-baseline",
+                str(baseline),
+            ],
+        ).exit_code
+        == 0
+    )
+    result = runner.invoke(
+        cli.main,
+        [
+            str(project),
+            "--categories",
+            "unreachable",
+            "--output-dir",
+            str(tmp_path / "2"),
+            "--baseline",
+            str(baseline),
+            "--fail-on-findings",
+        ],
+    )
+
+    assert result.exit_code == 0
+
+
+def test_main_malformed_baseline_reports_a_clean_error(tmp_path: Path) -> None:
+    """A hand-edited baseline with a bad entry fails before scanning."""
+    project = _dead_code_project(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({"findings": [{"category": "x"}]}), encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli.main,
+        [
+            str(project),
+            "--baseline",
+            str(baseline),
+            "--output-dir",
+            str(tmp_path / "o"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "findings[0]" in result.output
+    assert "Traceback" not in result.output
+
+
+# ---------------------------------------------------------------------------
+# --search-path-list
+# ---------------------------------------------------------------------------
+
+
+def _make_list_search(tmp_path: Path, content: str) -> tuple[Path, Path, Path]:
+    """Spread the search files of _make_search_project over two listed directories.
+
+    ``templates`` references ``Widget`` and ``scripts`` references ``orphan_fn``.
+    """
+    project, search = _make_search_project(tmp_path)
+    base = tmp_path / "base"
+    for directory, name in (("templates", "conf.xml"), ("scripts", "usage.txt")):
+        (base / directory).mkdir(parents=True)
+        (search / name).rename(base / directory / name)
+    list_file = tmp_path / "dirs.txt"
+    list_file.write_text(content, encoding="utf-8")
+    return project, base, list_file
+
+
+def _list_args(project: Path, base: Path, list_file: Path, out_dir: Path) -> list[str]:
+    """Return the CLI arguments for a --search-path-list run."""
+    return [
+        str(project),
+        "--output-dir",
+        str(out_dir),
+        "--search-path",
+        str(list_file),
+        "--search-path-list",
+        "--search-path-dir",
+        str(base),
+    ]
+
+
+def test_main_search_path_list_matches_direct_search_path(tmp_path: Path) -> None:
+    """Listed directories behave like the same directories typed out."""
+    project, base, list_file = _make_list_search(
+        tmp_path, "\ufeff# directories\n\n  templates  \nscripts\n"
+    )
+    listed, direct = tmp_path / "listed", tmp_path / "direct"
+
+    result = CliRunner().invoke(cli.main, _list_args(project, base, list_file, listed))
+    CliRunner().invoke(
+        cli.main,
+        [
+            str(project),
+            "--output-dir",
+            str(direct),
+            "--search-path",
+            f"{base / 'templates'};{base / 'scripts'}",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _unused_symbol_names(listed) == {"lonely"}
+    assert _findings(listed) == _findings(direct)
+
+
+def test_main_search_path_list_honours_search_ext(tmp_path: Path) -> None:
+    """--search-ext narrows the files searched in the listed directories."""
+    project, base, list_file = _make_list_search(tmp_path, "templates\nscripts\n")
+    out_dir = tmp_path / "out"
+
+    result = CliRunner().invoke(
+        cli.main,
+        [*_list_args(project, base, list_file, out_dir), "--search-ext", "xml"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _unused_symbol_names(out_dir) == {"orphan_fn", "lonely"}
+
+
+def test_main_search_path_list_honours_ignore_file(tmp_path: Path) -> None:
+    """A listed directory's .codepruneignore excludes files from the search."""
+    project, base, list_file = _make_list_search(tmp_path, "templates\nscripts\n")
+    (base / "scripts" / ".codepruneignore").write_text("*.txt\n", encoding="utf-8")
+    out_dir = tmp_path / "out"
+
+    result = CliRunner().invoke(cli.main, _list_args(project, base, list_file, out_dir))
+
+    assert result.exit_code == 0, result.output
+    assert _unused_symbol_names(out_dir) == {"orphan_fn", "lonely"}
+
+
+def test_main_search_path_list_works_with_target_list(tmp_path: Path) -> None:
+    """--target-list and --search-path-list can be used in the same run."""
+    project, base, list_file = _make_list_search(tmp_path, "templates\nscripts\n")
+    targets = tmp_path / "targets.txt"
+    targets.write_text(f"{project}\n", encoding="utf-8")
+    out_dir = tmp_path / "out"
+
+    result = CliRunner().invoke(
+        cli.main,
+        [*_list_args(targets, base, list_file, out_dir), "--target-list"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _unused_symbol_names(out_dir) == {"lonely"}
+
+
+def _assert_usage_error(args: list[str], out_dir: Path, message: str) -> None:
+    """Run the CLI and expect a usage error with no report written."""
+    result = CliRunner().invoke(cli.main, args)
+
+    assert result.exit_code == 2, result.output
+    assert message in result.output
+    assert not out_dir.exists()
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (
+            ["--search-path", "{list}", "--search-path-list"],
+            "--search-path-list requires --search-path-dir.",
+        ),
+        (
+            ["--search-path-dir", "{base}"],
+            "--search-path-dir requires --search-path-list.",
+        ),
+        (
+            ["--search-path-list", "--search-path-dir", "{base}"],
+            "--search-path-list requires --search-path to be a single existing file.",
+        ),
+        (
+            ["--search-path", "{base}", "--search-path-list"]
+            + ["--search-path-dir", "{base}"],
+            "--search-path-list requires --search-path to be a single existing file.",
+        ),
+        (
+            ["--search-path", "{list};{list}", "--search-path-list"]
+            + ["--search-path-dir", "{base}"],
+            "--search-path-list requires --search-path to be a single existing file.",
+        ),
+        (
+            ["--search-path", "{list}", "--search-path-list"]
+            + ["--search-path-dir", "{base}-missing"],
+            "Invalid value for '--search-path-dir'",
+        ),
+        (
+            ["--search-path", "{list}", "--search-path-list"]
+            + ["--search-path-dir", "{list}"],
+            "Invalid value for '--search-path-dir'",
+        ),
+    ],
+)
+def test_main_search_path_list_rejects_bad_options(
+    tmp_path: Path, options: list[str], message: str
+) -> None:
+    """Invalid option combinations stop before anything is scanned."""
+    project, base, list_file = _make_list_search(tmp_path, "templates\n")
+    out_dir = tmp_path / "out"
+    values = [option.format(list=list_file, base=base) for option in options]
+
+    _assert_usage_error(
+        [str(project), "--output-dir", str(out_dir), *values], out_dir, message
+    )
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (
+            b"templates\nnope\n/x\n",
+            "--search-path-list has invalid entries:\n  nope: not found\n  /x: rooted path",
+        ),
+        (b"# nothing\n\n", "--search-path-list file lists no directories."),
+        (b"\xff\xfe\x00", "Could not read the --search-path-list file:"),
+    ],
+)
+def test_main_search_path_list_rejects_bad_list_files(
+    tmp_path: Path, content: bytes, message: str
+) -> None:
+    """A list that cannot be searched as written is reported, not skipped."""
+    project, base, list_file = _make_list_search(tmp_path, "")
+    list_file.write_bytes(content)
+    out_dir = tmp_path / "out"
+
+    _assert_usage_error(_list_args(project, base, list_file, out_dir), out_dir, message)
+
+
+def test_main_search_path_list_reports_unreadable_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An operating system error while reading is reported without a traceback."""
+    project, base, list_file = _make_list_search(tmp_path, "templates\n")
+    out_dir = tmp_path / "out"
+
+    def _deny(*_args: object) -> list[str]:
+        """Fail the way reading a file without permission does."""
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr(cli, "read_list_file", _deny)
+
+    _assert_usage_error(
+        _list_args(project, base, list_file, out_dir),
+        out_dir,
+        "Could not read the --search-path-list file: access denied",
+    )

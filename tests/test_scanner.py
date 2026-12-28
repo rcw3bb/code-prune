@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from code_prune.scanner import (
     CATEGORY_COMMENTED_OUT,
     CATEGORY_OBSOLETE,
@@ -131,6 +133,55 @@ def test_unused_import_flagged_javascript() -> None:
     src = b"import { a } from 'mod';\nfunction foo() {\n  return 1;\n}\n"
     result = scan_source(src, Path("a.js"), "JavaScript")
     assert "a" in _names_for(result.findings, CATEGORY_UNUSED_IMPORT)
+
+
+def test_aliased_javascript_import_binds_only_the_local_name() -> None:
+    """`import { a as b }` binds `b`; `a` is the exported name, not a binding."""
+    src = b"import { a as b } from 'mod';\nfunction foo() {\n  return b;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
+def test_unused_aliased_javascript_import_reports_local_name_once() -> None:
+    """An unused aliased import is one finding, named by its local binding."""
+    src = b"import { a as b } from 'mod';\nfunction foo() {\n  return 1;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == ["b"]
+
+
+def test_default_and_named_javascript_imports_bind_each_local_name() -> None:
+    """A default import binds its identifier; a named one binds its own name."""
+    src = (
+        b"import Default, { named } from 'mod';\n"
+        b"function foo() {\n  return Default;\n}\n"
+    )
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == ["named"]
+
+
+def test_namespace_javascript_import_binds_the_namespace_name() -> None:
+    """`import * as ns` binds `ns` only, never the module path."""
+    src = b"import * as ns from 'mod';\nfunction foo() {\n  return ns.x;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
+def test_side_effect_javascript_import_binds_nothing() -> None:
+    """A bare `import 'mod'` has no binding and must never be reported."""
+    src = b"import 'mod';\nfunction foo() {\n  return 1;\n}\n"
+    result = scan_source(src, Path("a.js"), "JavaScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
+
+
+def test_aliased_typescript_import_binds_only_the_local_name() -> None:
+    """TypeScript aliases and inline `type` specifiers follow the same rule."""
+    src = (
+        b"import type { T } from 'mod';\n"
+        b"import { type U, v as w } from 'mod';\n"
+        b"function foo(x: T, y: U) {\n  return w(x, y);\n}\n"
+    )
+    result = scan_source(src, Path("a.ts"), "TypeScript")
+    assert _names_for(result.findings, CATEGORY_UNUSED_IMPORT) == []
 
 
 def test_unused_import_flagged_java() -> None:
@@ -529,3 +580,15 @@ def test_load_name_ignore_patterns_skips_comments_and_blanks(tmp_path: Path) -> 
     assert len(patterns) == 2
     assert any(p.search("main") for p in patterns)
     assert any(p.search("test_foo") for p in patterns)
+
+
+def test_load_name_ignore_patterns_reports_invalid_regex(tmp_path: Path) -> None:
+    """A pattern that does not compile must name the file, line and pattern."""
+    ignore_file = tmp_path / "symbol_ignore"
+    ignore_file.write_text("^main$\n([unclosed\n^other$\n", encoding="utf-8")
+    with pytest.raises(ValueError) as error:
+        load_name_ignore_patterns(ignore_file)
+    message = str(error.value)
+    assert str(ignore_file) in message
+    assert "line 2" in message
+    assert "([unclosed" in message

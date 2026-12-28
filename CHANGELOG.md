@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.2.0 - 2026-12-28
+
+### Added
+
+- Add finding baselines to report only newly introduced findings, with an option
+  to fail when findings remain.
+- Add `--search-path-list` and `--search-path-dir` to list the directories of
+  `--search-path` in a file, one per line, under a common base directory.
+
+### Changed
+
+- Raise the minimum versions of `env-dir-bootstrap` (1.1.0), `click` (8.5.1),
+  `braincraft` (1.3.2), `tree-sitter` (0.27.0), and `tree-sitter-gosu` (0.3.1).
+- Raise the minimum development tool versions of `black` (26.12.0), `pylint`
+  (4.2.1), and `pytest` (9.2.0).
+
+### Fixed
+
+- JavaScript and TypeScript aliased imports now bind only the local name.
+- Invalid CLI values and symbol-ignore patterns now produce clear errors instead
+  of crashing.
+
 ## 2.1.0 - 2026-12-05
 
 ### Added
@@ -8,6 +30,34 @@
   both `'$name'` and `'${expr}'` (every identifier inside the expression), so
   symbols referenced only that way are no longer reported as unused. Escaped
   `\$` is ignored in both quote styles.
+- Baseline support: `--write-baseline` records every finding of a run to a JSON
+  file, and `--baseline` then reports only findings that file does not already
+  contain. Findings are matched by category, file and name (not by line and
+  column, which move with unrelated edits), and repeats of one key are matched
+  by count. The suppressed count appears in the console line, the JSON report
+  (`baseline-suppressed`) and the HTML summary.
+- `--fail-on-findings` exits with status `1` when findings remain, so a build
+  can fail only on newly introduced dead code once a baseline is committed.
+- `code_prune/imports.py` holds the per-language import-binding rules that used
+  to live in `scanner.py`.
+
+### Fixed
+
+- JavaScript/TypeScript aliased imports were bound twice: `import { a as b }`
+  recorded both `a` (the exported name) and `b` (the local binding), so a used
+  alias was reported as "Unused import 'a'" and an unused one produced two
+  findings for a single statement. Only the local name of each clause is bound
+  now.
+- `--workers` below `1` raised `ValueError` from the thread pool after file
+  discovery; it is rejected as a usage error instead.
+- `--output ""` wrote a report to an unnamed `.json` file, and `--output-dir`
+  pointing at an existing file raised `FileExistsError`; both are now reported
+  as one-line errors.
+- `--categories ""` selected nothing and printed `Found 0 finding(s)` for a file
+  full of dead code; an empty selection is now a usage error.
+- An invalid regex in `symbol_ignore` raised `re.PatternError` out of the scan;
+  the loader now names the file, line and pattern, and the CLI reports it
+  before scanning starts.
 
 ## 2.0.0 - 2026-12-04
 

@@ -110,19 +110,23 @@ def _category_counts(
     return dict(sorted(counts.items()))
 
 
-def _write_json(
+def _write_json(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     findings: list[dict[str, object]],
     path: Path,
     run_date: str,
     paths_scanned: list[str],
     categories: list[str],
+    suppressed: int = 0,
 ) -> None:
     """Write findings as a JSON file.
+
+    ``baseline-suppressed`` is only present when a baseline actually hid
+    something, so reports of runs without a baseline keep their previous shape.
 
     Author: Ron Webb
     Since: 1.0.0
     """
-    report = {
+    report: dict[str, object] = {
         "application": "code-prune",
         "version": __version__,
         "run-date": run_date,
@@ -131,6 +135,8 @@ def _write_json(
         "category-counts": _category_counts(findings, categories),
         "findings": findings,
     }
+    if suppressed:
+        report["baseline-suppressed"] = suppressed
     path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
@@ -180,13 +186,16 @@ def _build_thead_html(counts: dict[str, int]) -> str:
     )
 
 
-def _build_summary(total: int) -> str:
-    """Return the summary line with the total number of findings.
+def _build_summary(total: int, suppressed: int = 0) -> str:
+    """Return the summary line, naming findings hidden by a baseline.
 
     Author: Ron Webb
     Since: 1.1.0
     """
-    return f"Found {total} finding(s)"
+    summary = f"Found {total} finding(s)"
+    if suppressed:
+        return f"{summary} ({suppressed} known finding(s) hidden by the baseline)"
+    return summary
 
 
 def _build_html_scaffold(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -197,6 +206,7 @@ def _build_html_scaffold(  # pylint: disable=too-many-arguments,too-many-positio
     paths_scanned: list[str],
     categories: list[str],
     counts: dict[str, int],
+    suppressed: int = 0,
 ) -> str:
     """Wrap the table body and script into a complete HTML document.
 
@@ -226,7 +236,7 @@ def _build_html_scaffold(  # pylint: disable=too-many-arguments,too-many-positio
         f"    <p>Paths scanned: {paths_html}</p>\n"
         f"    <p>Categories: {categories_html}</p>\n"
         "  </header>\n"
-        f'  <p class="summary">{_build_summary(total)}</p>\n'
+        f'  <p class="summary">{_build_summary(total, suppressed)}</p>\n'
         '  <div class="table-wrap">\n'
         "  <table>\n"
         f"{thead}"
@@ -326,6 +336,7 @@ def _build_html(
     run_date: str,
     paths_scanned: list[str],
     categories: list[str],
+    suppressed: int = 0,
 ) -> str:
     """Build an HTML report string for the given findings.
 
@@ -361,15 +372,17 @@ def _build_html(
         paths_scanned,
         categories,
         _category_counts(findings, categories),
+        suppressed,
     )
 
 
-def _write_html(
+def _write_html(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     findings: list[dict[str, object]],
     path: Path,
     run_date: str,
     paths_scanned: list[str],
     categories: list[str],
+    suppressed: int = 0,
 ) -> None:
     """Write findings as an HTML report file.
 
@@ -377,7 +390,8 @@ def _write_html(
     Since: 1.0.0
     """
     path.write_text(
-        _build_html(findings, run_date, paths_scanned, categories), encoding="utf-8"
+        _build_html(findings, run_date, paths_scanned, categories, suppressed),
+        encoding="utf-8",
     )
 
 
@@ -388,10 +402,12 @@ def write_outputs(  # pylint: disable=too-many-arguments,too-many-positional-arg
     fmt: str,
     paths_scanned: list[str],
     categories: list[str] | None = None,
+    suppressed: int = 0,
 ) -> list[Path]:
     """Write output files according to the requested format.
 
-    Returns the list of paths written.
+    *suppressed* is the number of findings a baseline hid, reported alongside
+    the ones that were written. Returns the list of paths written.
 
     Author: Ron Webb
     Since: 1.0.0
@@ -402,10 +418,14 @@ def write_outputs(  # pylint: disable=too-many-arguments,too-many-positional-arg
     written: list[Path] = []
     if fmt in ("json", "all"):
         json_path = output_dir / f"{stem}.json"
-        _write_json(findings, json_path, run_date, paths_scanned, categories)
+        _write_json(
+            findings, json_path, run_date, paths_scanned, categories, suppressed
+        )
         written.append(json_path)
     if fmt in ("html", "all"):
         html_path = output_dir / f"{stem}.html"
-        _write_html(findings, html_path, run_date, paths_scanned, categories)
+        _write_html(
+            findings, html_path, run_date, paths_scanned, categories, suppressed
+        )
         written.append(html_path)
     return written
