@@ -624,8 +624,8 @@ def _load_baseline(path: Path | None) -> Baseline | None:
     A malformed baseline is reported as a one-line error rather than a
     traceback, because the file is hand-editable and meant to be committed.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     if path is None:
         return None
@@ -638,8 +638,8 @@ def _load_baseline(path: Path | None) -> Baseline | None:
 def _write_baseline(findings: list[dict[str, object]], path: Path) -> None:
     """Write *findings* to *path* as a baseline under the current timestamp.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     baseline = Baseline.from_findings(findings)
     try:
@@ -654,8 +654,8 @@ def _write_baseline(findings: list[dict[str, object]], path: Path) -> None:
 def _suppressed_suffix(suppressed: int) -> str:
     """Return the console suffix naming findings hidden by the baseline.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     if not suppressed:
         return ""
@@ -708,8 +708,8 @@ def _load_name_ignore_patterns(categories: set[str]) -> list[re.Pattern[str]]:
     malformed, reported) before the scan starts instead of after every file has
     been processed.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     if CATEGORY_UNUSED_SYMBOL not in categories:
         return []

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.2.0 - 2026-12-28
+
+### Added
+
+- Add finding baselines to report only newly introduced findings, with an option
+  to fail when findings remain.
+
+### Changed
+
+- Raise the minimum versions of `env-dir-bootstrap` (1.1.0), `click` (8.5.1),
+  `braincraft` (1.3.2), `tree-sitter` (0.27.0), and `tree-sitter-gosu` (0.3.1).
+- Raise the minimum development tool versions of `black` (26.12.0), `pylint`
+  (4.2.1), and `pytest` (9.2.0).
+
+### Fixed
+
+- JavaScript and TypeScript aliased imports now bind only the local name.
+- Invalid CLI values and symbol-ignore patterns now produce clear errors instead
+  of crashing.
+
 ## 2.1.0 - 2026-12-05
 
 ### Added

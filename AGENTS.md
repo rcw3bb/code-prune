@@ -112,3 +112,5 @@ directory bootstrapping uses `env-dir-bootstrap` (`EnvDirBootstrap`), wired up i
 - A JS/TS `import_specifier` binds its *last* identifier (the alias when
   present, else the imported name); the first is the exported name and must not
   be a binding (learned 12/4).
+- `tree-sitter-gosu` pins the `tree-sitter` range it works with (0.3.1 needs
+  `>=0.27.0`), so upgrade the two together (learned 12/28).

@@ -7,8 +7,8 @@ name, and JavaScript/TypeScript bind the *local* half of every clause
 (``import { a as b }`` binds ``b``). Returning the identifier nodes here keeps
 the scanner free of grammar-shape knowledge.
 
-Author: Ron Webb
-Since: 2.1.0
+Author: ghostfix-pm
+Since: 2.2.0
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from tree_sitter import Node  # type: ignore[import-untyped]
 def _iter_nodes(node: Node) -> Iterator[Node]:
     """Recursively yield *node* and every descendant.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     yield node
     for child in node.children:
@@ -32,8 +32,8 @@ def _iter_nodes(node: Node) -> Iterator[Node]:
 def _last_identifier(node: Node) -> Node | None:
     """Return the last ``identifier`` descendant of *node*, if any.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     identifiers = [child for child in _iter_nodes(node) if child.type == "identifier"]
     return identifiers[-1] if identifiers else None
@@ -47,8 +47,8 @@ def _python_import_bound_names(import_node: Node) -> list[Node]:
     The ``from``-clause module path itself (``module_name`` field) is never a
     binding and is excluded.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     module_name = import_node.child_by_field_name("module_name")
     bound: list[Node] = []
@@ -78,8 +78,8 @@ def _javascript_import_bound_names(import_node: Node) -> list[Node]:
     binds nothing. TypeScript ``import type`` and inline ``{ type X }`` clauses
     are shaped identically, so they need no special handling.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     bound: list[Node] = []
     for clause in import_node.named_children:
@@ -109,8 +109,8 @@ def import_bound_name_nodes(import_node: Node, language: str) -> list[Node]:
     import's dotted/scoped name (the simple class name); wildcard imports
     therefore fall back to the declaration's own identifiers.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     if language == "Python":
         return _python_import_bound_names(import_node)

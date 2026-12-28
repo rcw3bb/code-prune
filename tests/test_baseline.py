@@ -1,7 +1,7 @@
 """Tests for baseline module.
 
-Author: Ron Webb
-Since: 2.1.0
+Author: ghostfix-pm
+Since: 2.2.0
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ def _finding(
 ) -> dict[str, object]:
     """Return a minimal finding dict for baseline tests.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     return {
         "category": category,

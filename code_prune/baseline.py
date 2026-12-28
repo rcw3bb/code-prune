@@ -11,8 +11,8 @@ one file) are told apart by counting: a baseline pins at most as many findings
 per key as it recorded, so deleting one of them and adding another still shows
 the difference.
 
-Author: Ron Webb
-Since: 2.1.0
+Author: ghostfix-pm
+Since: 2.2.0
 """
 
 from __future__ import annotations
@@ -36,8 +36,8 @@ def _normalise_path(raw: str) -> str:
     Baselines are committed and read on other machines, so a report produced on
     Windows must match one produced on Linux for the same file.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     return raw.replace("\\", "/")
 
@@ -45,8 +45,8 @@ def _normalise_path(raw: str) -> str:
 def finding_key(finding: Mapping[str, object]) -> BaselineKey:
     """Return the :data:`BaselineKey` identifying *finding*.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     return (
         str(finding["category"]),
@@ -58,8 +58,8 @@ def finding_key(finding: Mapping[str, object]) -> BaselineKey:
 def _empty_counts() -> dict[BaselineKey, int]:
     """Return an empty count mapping (default factory for dataclass fields).
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     return {}
 
@@ -68,8 +68,8 @@ def _empty_counts() -> dict[BaselineKey, int]:
 class Baseline:
     """Known findings, counted by ``(category, file, name)``.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
 
     counts: dict[BaselineKey, int] = field(default_factory=_empty_counts)
@@ -78,8 +78,8 @@ class Baseline:
     def from_findings(cls, findings: Iterable[Mapping[str, object]]) -> Baseline:
         """Build a baseline that pins every finding in *findings*.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         counts: dict[BaselineKey, int] = {}
         for finding in findings:
@@ -91,8 +91,8 @@ class Baseline:
     def size(self) -> int:
         """Return the number of findings this baseline pins.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         return sum(self.counts.values())
 
@@ -104,8 +104,8 @@ class Baseline:
         A finding is suppressed while the baseline still has an unused count
         for its key; anything beyond the recorded count is reported as new.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         remaining = dict(self.counts)
         new_findings: list[dict[str, object]] = []
@@ -127,8 +127,8 @@ class Baseline:
         *source* names the file being read and appears in every error message.
         ``count`` is optional and defaults to ``1``.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         if not isinstance(data, Mapping) or not isinstance(data.get("findings"), list):
             raise ValueError(f"{source}: expected an object with a 'findings' list.")
@@ -142,8 +142,8 @@ class Baseline:
     def load(cls, path: Path) -> Baseline:
         """Read and validate the baseline JSON file at *path*.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -157,8 +157,8 @@ class Baseline:
         Entries are sorted so that regenerating an unchanged baseline produces
         an identical file.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         entries = [
             {"category": category, "file": path, "name": name, "count": count}
@@ -174,8 +174,8 @@ class Baseline:
     def save(self, path: Path, generated: str) -> None:
         """Write this baseline to *path* as indented JSON.
 
-        Author: Ron Webb
-        Since: 2.1.0
+        Author: ghostfix-pm
+        Since: 2.2.0
         """
         Path(path).write_text(
             json.dumps(self.to_payload(generated), indent=2) + "\n", encoding="utf-8"
@@ -185,8 +185,8 @@ class Baseline:
 def _parse_entry(entry: object, index: int, source: str) -> tuple[BaselineKey, int]:
     """Return the ``(key, count)`` recorded by one baseline *entry*.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     where = f"{source}: findings[{index}]"
     if not isinstance(entry, Mapping):
@@ -203,8 +203,8 @@ def _parse_entry(entry: object, index: int, source: str) -> tuple[BaselineKey, i
 def _required_text(entry: Mapping[str, object], name: str, where: str) -> str:
     """Return the non-empty string stored under *name*, or raise ``ValueError``.
 
-    Author: Ron Webb
-    Since: 2.1.0
+    Author: ghostfix-pm
+    Since: 2.2.0
     """
     value = entry.get(name)
     if not isinstance(value, str) or not value:
