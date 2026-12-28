@@ -68,7 +68,9 @@ Common options:
 | `--workers`       | Number of parallel worker threads used to scan files and to read `--search-path` files. |
 | `--db`            | Path to the SQLite scratch database used during a scan run.                |
 | `--target-list`   | Treat `path` as a file listing target paths, one per line.                 |
-| `--search-path`   | Files and/or directories (separated by `;`) searched textually for each `unused-symbol` candidate; a symbol found there is not reported. Classes, functions/methods and fields are all matched by a whole-word regex; a method or field additionally requires its enclosing class's name to appear in the same file. The symbol's own file is skipped and `.codepruneignore` rules apply. |
+| `--search-path`   | Files and/or directories (separated by `;`) searched textually for each `unused-symbol` candidate; a symbol found there is not reported. Classes, functions/methods and fields are all matched by a whole-word regex; a method or field additionally requires its enclosing class's name to appear in the same file. The symbol's own file is skipped and `.codepruneignore` rules apply. With `--search-path-list`, it names a file listing directories instead. |
+| `--search-path-list` | Treat `--search-path` as a file listing directories, one per line, each placed under `--search-path-dir`. Blank lines and lines starting with `#` are skipped. |
+| `--search-path-dir` | Existing directory placed before every entry of the `--search-path-list` file. The two options must be used together. |
 | `--search-ext`    | Comma-separated extensions of the files searched in `--search-path` (e.g. `xml,json`). Omit to search every text file. Requires `--search-path`. |
 | `--baseline`      | Baseline file of known findings (as written by `--write-baseline`). Findings it already lists are counted but not reported. |
 | `--write-baseline`| Write every finding of this run to this path as a baseline, then report as usual. |
@@ -79,7 +81,24 @@ Example:
 ```powershell
 code-prune src --categories unreachable,unused-import,todo-marker --format all
 code-prune src --categories unused-symbol --search-path "templates;../other-repo" --search-ext xml,json,py
+code-prune src --categories unused-symbol --search-path search-dirs.txt --search-path-list --search-path-dir ../other-repo
 ```
+
+### Search directory lists
+
+With `--search-path-list`, the file named by `--search-path` lists one directory
+per line, relative to `--search-path-dir`:
+
+```text
+# searched for symbol references
+templates
+config/jobs
+```
+
+The run stops with an error, before scanning, when an entry is rooted (starts
+with `/`, `\` or a drive letter), does not exist or is not a directory, or when
+the file lists no directories. Use `/` inside entries if the file is shared
+between Windows and Linux or macOS.
 
 ### Reports
 
@@ -101,12 +120,7 @@ code-prune src --write-baseline code-prune-baseline.json
 code-prune src --baseline code-prune-baseline.json --fail-on-findings
 ```
 
-Commit the baseline file, then use `--baseline` (plus `--fail-on-findings` in a
-build) from then on. Findings are matched by category, file and name rather
-than by line and column, so unrelated edits above a finding do not resurface it;
-repeated findings with the same three values are matched by count, so one more
-of them is still reported as new. Regenerate the file with `--write-baseline`
-whenever the pinned findings are cleaned up.
+Use `--baseline` (plus `--fail-on-findings` in a build) from then on. Findings are matched by category, file and name rather than by line and column, so unrelated edits above a finding do not resurface it; repeated findings with the same three values are matched by count, so one more of them is still reported as new. Regenerate the file with `--write-baseline` whenever the pinned findings are cleaned up.
 
 ## Configuration
 

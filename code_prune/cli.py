@@ -38,6 +38,7 @@ from . import SYMBOL_IGNORE_PATH
 from .baseline import Baseline
 from .config import Config
 from .language_tables import SUPPORTED_EXTENSIONS
+from .list_file import read_list_file, resolve_search_dirs
 from .reporter import write_outputs
 from .scanner import (
     CATEGORY_UNUSED_ALIAS,
@@ -120,12 +121,55 @@ def _read_target_list(list_file: Path) -> list[Path]:
     Author: Ron Webb
     Since: 1.0.0
     """
-    result: list[Path] = []
-    for line in list_file.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#"):
-            result.append(Path(stripped))
-    return result
+    return [Path(entry) for entry in read_list_file(list_file)]
+
+
+def _require_list_file(paths: list[Path], message: str) -> Path:
+    """Return the only path in *paths*, which must be an existing file.
+
+    Raises :class:`click.UsageError` with *message* otherwise.
+
+    Author: Ron Webb
+    Since: 2.2.0
+    """
+    if len(paths) != 1 or not paths[0].is_file():
+        raise click.UsageError(message)
+    return paths[0]
+
+
+def _resolve_search_paths(
+    search_path: str, use_list: bool, base_dir: Path | None
+) -> list[Path]:
+    """Return the files and directories to search for symbol references.
+
+    Without *use_list*, *search_path* is a semicolon-separated path list. With
+    it, *search_path* names a file listing directories under *base_dir*.
+    Raises :class:`click.UsageError` when only one of *use_list* and
+    *base_dir* is given, or the list cannot be searched as written.
+
+    Author: Ron Webb
+    Since: 2.2.0
+    """
+    if base_dir is None:
+        if use_list:
+            raise click.UsageError("--search-path-list requires --search-path-dir.")
+        return _parse_paths(search_path)
+    if not use_list:
+        raise click.UsageError("--search-path-dir requires --search-path-list.")
+    list_file = _require_list_file(
+        _parse_paths(search_path),
+        "--search-path-list requires --search-path to be a single existing file.",
+    )
+    try:
+        entries = read_list_file(list_file, "utf-8-sig")
+    except (OSError, ValueError) as exc:
+        raise click.UsageError(
+            f"Could not read the --search-path-list file: {exc}"
+        ) from exc
+    try:
+        return resolve_search_dirs(entries, base_dir)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
 
 
 def _parse_categories(raw: str) -> set[str]:
@@ -471,7 +515,29 @@ def _run_concurrent_scan(
     help=(
         "Semicolon-separated files and/or directories searched textually for "
         "each unused-symbol candidate. A symbol found there is not reported. "
-        "Classes are matched by name; functions/methods by a whole-word regex."
+        "Classes are matched by name; functions/methods by a whole-word regex. "
+        "With --search-path-list it names one file listing directories instead."
+    ),
+)
+@click.option(
+    "--search-path-list",
+    "search_path_list",
+    is_flag=True,
+    default=False,
+    help=(
+        "Treat --search-path as a single existing file listing directories, one "
+        "per line, each placed under --search-path-dir. Blank lines and lines "
+        "starting with '#' are skipped. Requires --search-path-dir."
+    ),
+)
+@click.option(
+    "--search-path-dir",
+    "search_path_dir",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help=(
+        "Existing directory placed before every entry of the "
+        "--search-path-list file. Requires --search-path-list."
     ),
 )
 @click.option(
@@ -525,6 +591,8 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
     categories: str,
     target_list: bool,
     search_path: str,
+    search_path_list: bool,
+    search_path_dir: Path | None,
     search_ext: str,
     baseline_path: Path | None,
     write_baseline_path: Path | None,
@@ -546,17 +614,17 @@ def main(  # pylint: disable=too-many-arguments,too-many-positional-arguments,to
         )
     selected_categories = _parse_categories(categories)
     baseline = _load_baseline(baseline_path)
-    search_paths = _parse_paths(search_path)
+    search_paths = _resolve_search_paths(search_path, search_path_list, search_path_dir)
     search_extensions = _parse_extensions(search_ext)
     if search_extensions and not search_paths:
         raise click.UsageError("--search-ext requires --search-path.")
     paths = _parse_paths(path)
     if target_list:
-        if len(paths) != 1 or not paths[0].is_file():
-            raise click.UsageError(
-                "--target-list requires PATH to be a single existing file."
+        paths = _read_target_list(
+            _require_list_file(
+                paths, "--target-list requires PATH to be a single existing file."
             )
-        paths = _read_target_list(paths[0])
+        )
 
     files = _discover_all_files(paths, extensions)
     if not files:

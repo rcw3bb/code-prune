@@ -6,6 +6,8 @@
 
 - Add finding baselines to report only newly introduced findings, with an option
   to fail when findings remain.
+- Add `--search-path-list` and `--search-path-dir` to list the directories of
+  `--search-path` in a file, one per line, under a common base directory.
 
 ### Changed
 
