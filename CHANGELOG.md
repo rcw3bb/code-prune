@@ -1,9 +1,13 @@
 # Changelog
 
-## 2.1.0 - 2026-12-04
+## 2.1.0 - 2026-12-05
 
 ### Added
 
+- Gosu string interpolation in single-quoted strings now counts as a usage:
+  both `'$name'` and `'${expr}'` (every identifier inside the expression), so
+  symbols referenced only that way are no longer reported as unused. Escaped
+  `\$` is ignored in both quote styles.
 - Baseline support: `--write-baseline` records every finding of a run to a JSON
   file, and `--baseline` then reports only findings that file does not already
   contain. Findings are matched by category, file and name (not by line and

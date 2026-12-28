@@ -186,6 +186,12 @@ INTERPOLATED_TEXT_NODE_TYPES: dict[str, frozenset[str]] = {
     "Gosu": frozenset({"string_content"}),
 }
 
+#: Childless literal node types whose raw text may contain interpolation
+#: (Gosu single-quoted strings), per language.
+INTERPOLATED_LITERAL_NODE_TYPES: dict[str, frozenset[str]] = {
+    "Gosu": frozenset({"string_literal"}),
+}
+
 #: Identifier-like node types counted as a "usage" of a name.
 USAGE_NODE_TYPES: dict[str, frozenset[str]] = {
     "Python": frozenset({"identifier"}),

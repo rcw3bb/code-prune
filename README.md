@@ -141,8 +141,8 @@ Overriding members are also never reported as unused symbols: Java `@Override`,
 Gosu `override` / `@Override`, TypeScript `override`, and Python `@override` /
 `@typing.override`.
 
-Gosu `$name` and `${expr}` string interpolation in double-quoted strings counts
-as a usage of `name` (single-quoted Gosu strings are not interpolated).
+Gosu `$name` and `${expr}` string interpolation counts as a usage of `name` in
+both double- and single-quoted strings.
 
 ### Suppression annotations
 
